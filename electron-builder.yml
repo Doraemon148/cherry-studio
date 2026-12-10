@@ -119,14 +119,14 @@ files:
   - "!**/*.{h,iobj,ipdb,tlog,recipe,vcxproj,vcxproj.filters,Makefile,*.Makefile}" # filter .node build files
   - "resources/**/*" # include retained resources and unpack them from asar for runtime access
   - "!resources/devtools/**"
-  - "!resources/binaries/**"
+  - "!resources/binaries/*/{bun,uv,uvx,mise,rg}*"
   - "!resources/builtin-agents/**"
   - "!resources/code-cli-skills/**"
   - "!resources/skills/**"
 asarUnpack:
   - resources/**
   - "!resources/devtools/**"
-  - "!resources/binaries/**"
+  - "!resources/binaries/*/{bun,uv,uvx,mise,rg}*"
   - "!resources/builtin-agents/**"
   - "!resources/code-cli-skills/**"
   - "!resources/skills/**"

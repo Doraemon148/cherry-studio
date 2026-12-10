@@ -120,7 +120,7 @@ jobs:
   build-mac:
     name: Build macOS DMG (${{ matrix.arch }})
     needs: bundle
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
@@ -139,7 +139,10 @@ jobs:
           node-version-file: ".node-version"
 
       - name: macOS dependencies fix
-        run: brew install python-setuptools
+        run: |
+          python3 -c "import distutils" 2>/dev/null || \
+          python3 -m pip install --user --break-system-packages setuptools || \
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install python-setuptools
 
       - name: Install pnpm
         uses: pnpm/action-setup@v5
@@ -204,13 +207,52 @@ jobs:
 
       - name: Package macOS DMG (${{ matrix.arch }})
         run: |
-          python3 -m pip install --user --break-system-packages setuptools || sudo -H pip install setuptools || true
           pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
+          ls -lh dist/*.dmg
         env:
           CHERRY_ELECTRON_NATIVE_CACHE: ${{ github.workspace }}/.cache/electron-native
           ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
           CSC_FOR_PULL_REQUEST: "true"
           NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Publish DMG to GitHub Release immediately (${{ matrix.arch }})
+        if: github.event_name == 'push' || inputs.publish_release != false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.bundle.outputs.build_version }}
+        run: |
+          TAG="v${VERSION}"
+          NOTES=$(cat <<'EOF'
+          ## Cherry Studio 物理瘦身 · 纯净生图并发版 (macOS DMG)
+
+          ### 定制优化内容
+          - **深度物理瘦身**：物理剔除内置 CLI 工具链（`bun` / `uv` / `mise` / `rg`）、`Cherry Computer Use.app`、本地语音/OCR/沙箱/终端等无关原生运行时与冗余前端页面分包，完整保留底层 AI 生图协议栈（100% 兼容 Codex / OpenAI / Gemini 及各类第三方中转 API）。
+          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口；设置仅保留模型服务、默认模型、常用提示词、常规/显示/数据/快捷键/关于 8 项实用配置。
+          - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
+          - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
+          - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
+
+          ### macOS 首次打开说明（未购买 Apple 开发者证书签名）
+          - **Apple Silicon (M1/M2/M3/M4)** 请下载 `*-arm64.dmg`；**Intel Mac** 请下载 `*-x64.dmg`。
+          - 拖入 `Applications`（应用程序）后，如遇 macOS 提示“已损坏，无法打开”，请在终端执行一次：
+            ```bash
+            sudo xattr -rd com.apple.quarantine "/Applications/Cherry Studio.app"
+            ```
+          EOF
+          )
+          for attempt in 1 2 3; do
+            if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/*.dmg --clobber --repo "$REPO" && break
+            else
+              gh release create "$TAG" dist/*.dmg \
+                --repo "$REPO" \
+                --target "$GITHUB_SHA" \
+                --title "Cherry Studio Lite v${VERSION} (macOS Slim)" \
+                --notes "$NOTES" && break
+            fi
+            sleep 3
+          done
 
       - name: Upload macOS DMG artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v7

@@ -227,5 +227,11 @@ exports.default = async function (context) {
     context.packager.config.files[0].filter = filters
   }
 
-  await excludePackages([...getNativeModuleFilters(platform, arch), '!resources/binaries/**'])
+  const currentPlatformKey = `${platform}-${arch}`
+  const allBinaryPlatforms = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64', 'win32-x64', 'win32-arm64']
+  const excludeBundledBinaryFilters = allBinaryPlatforms
+    .filter((p) => p !== currentPlatformKey)
+    .map((p) => `!resources/binaries/${p}/**`)
+
+  await excludePackages([...getNativeModuleFilters(platform, arch), ...excludeBundledBinaryFilters])
 }
