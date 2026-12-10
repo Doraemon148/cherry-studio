@@ -269,7 +269,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [bundle, build-mac]
-    if: inputs.publish_release != false
+    if: github.event_name == 'push' || inputs.publish_release != false
     runs-on: ubuntu-latest
     steps:
       - name: Download built DMG artifacts
