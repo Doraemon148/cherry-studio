@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import MiniAppsPage from '@renderer/pages/miniApps/MiniAppsPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/app/mini-app/')({
-  component: MiniAppsPage
+  beforeLoad: () => {
+    throw redirect({ to: '/app/paintings', replace: true })
+  },
+  component: () => null
 })

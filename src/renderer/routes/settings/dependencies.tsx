@@ -1,14 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import { SettingsContentColumn } from '@renderer/components/SettingsPrimitives'
-import EnvironmentDependencies from '@renderer/pages/settings/DependenciesSettings/EnvironmentDependencies'
-
-const DependenciesWrapper = () => (
-  <SettingsContentColumn className="bg-transparent">
-    <EnvironmentDependencies />
-  </SettingsContentColumn>
-)
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/settings/dependencies')({
-  component: DependenciesWrapper
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/provider', replace: true })
+  },
+  component: () => null
 })

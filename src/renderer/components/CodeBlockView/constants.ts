@@ -13,32 +13,8 @@ export interface SpecialViewDefinition {
  * 特殊视图组件映射表
  */
 export const SPECIAL_VIEW_COMPONENTS = {
-  latex: {
-    component: lazy(() => import('@renderer/components/Preview/LatexPreview')),
-    supportsImageActions: false
-  },
-  mermaid: {
-    component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/MermaidPreview')),
-    supportsImageActions: true
-  },
-  plantuml: {
-    component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/PlantUmlPreview')),
-    supportsImageActions: true
-  },
   svg: {
     component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/SvgPreview')),
-    supportsImageActions: true
-  },
-  dot: {
-    component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/GraphvizPreview')),
-    supportsImageActions: true
-  },
-  graphviz: {
-    component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/GraphvizPreview')),
-    supportsImageActions: true
-  },
-  echarts: {
-    component: lazy<ComponentType<SpecialViewProps>>(() => import('@renderer/components/Preview/EChartsPreview')),
     supportsImageActions: true
   }
 } satisfies Record<string, SpecialViewDefinition>

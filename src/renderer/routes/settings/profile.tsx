@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import { ProfileSettings } from '@renderer/pages/settings/ProfileSettings'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/settings/profile')({
-  component: ProfileSettings
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/provider', replace: true })
+  },
+  component: () => null
 })

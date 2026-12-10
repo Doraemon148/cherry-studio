@@ -1,15 +1,8 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
-
-import { SkillLauncherProvider } from '@renderer/hooks/useSkillLauncher'
-
-function SkillsLayout() {
-  return (
-    <SkillLauncherProvider>
-      <Outlet />
-    </SkillLauncherProvider>
-  )
-}
+import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/settings/skills')({
-  component: SkillsLayout
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/provider', replace: true })
+  },
+  component: Outlet
 })

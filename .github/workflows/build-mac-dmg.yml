@@ -182,31 +182,6 @@ jobs:
       - name: Verify JS bundle
         run: node scripts/release/js-bundle.js verify
 
-      - name: Locate bundled tool asset cache
-        id: tools
-        shell: bash
-        run: node scripts/release/prepare-tools.js cache-info mac ${{ matrix.arch }} >> "$GITHUB_OUTPUT"
-
-      - name: Restore bundled tool assets
-        id: tool-assets
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ steps.tools.outputs.path }}
-          key: ${{ steps.tools.outputs.key }}
-          restore-keys: ${{ steps.tools.outputs.prefix }}
-
-      - name: Prepare bundled tools
-        run: node scripts/release/prepare-tools.js prepare mac ${{ matrix.arch }}
-        env:
-          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
-
-      - name: Save bundled tool assets
-        if: steps.tool-assets.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ steps.tools.outputs.path }}
-          key: ${{ steps.tool-assets.outputs.cache-primary-key }}
-
       - name: Restore Electron build cache
         id: electron-cache
         uses: actions/cache/restore@v6
@@ -232,7 +207,6 @@ jobs:
           python3 -m pip install --user --break-system-packages setuptools || sudo -H pip install setuptools || true
           pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
         env:
-          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
           CHERRY_ELECTRON_NATIVE_CACHE: ${{ github.workspace }}/.cache/electron-native
           ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
           CSC_FOR_PULL_REQUEST: "true"
@@ -279,7 +253,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Create or update GitHub Prerelease
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -287,11 +261,13 @@ jobs:
           SHORT_SHA: ${{ needs.bundle.outputs.short_sha }}
         run: |
           TAG="v${VERSION}"
+          ls -lh release-assets/*.dmg
           NOTES=$(cat <<'EOF'
-          ## Cherry Studio 精简并发版 (macOS DMG)
+          ## Cherry Studio 物理瘦身 · 纯净生图并发版 (macOS DMG)
 
           ### 定制优化内容
-          - **界面精简**：仅保留 **AI 绘画**、**文件/图片库** 与 **设置**，默认启动直达 AI 绘画，并关闭官方后台自动检查更新。
+          - **深度物理瘦身**：物理剔除内置 CLI 工具链（`bun` / `uv` / `mise` / `rg`）、`Cherry Computer Use.app`、本地语音/OCR/沙箱/终端等无关原生运行时与冗余前端页面分包，完整保留底层 AI 生图协议栈（100% 兼容 Codex / OpenAI / Gemini 及各类第三方中转 API）。
+          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口；设置仅保留模型服务、默认模型、常用提示词、常规/显示/数据/快捷键/关于 8 项实用配置。
           - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
           - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
           - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
@@ -311,51 +287,6 @@ jobs:
             gh release create "$TAG" release-assets/*.dmg \
               --repo "$REPO" \
               --target "$GITHUB_SHA" \
-              --title "Cherry Studio Lite v${VERSION} (macOS)" \
-              --notes "$NOTES"
-          fi
-
-  publish-cached-run:
-    name: Publish Existing Run DMG to Releases
-    if: "contains(github.event.head_commit.message, '[publish-only]')"
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download DMG artifacts from run 48500236435 and publish Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          mkdir -p cached-dmg
-          gh run download 48500236435 --repo "$REPO" --pattern "cherry-studio-lite-mac-*" --dir cached-dmg
-          DMG_FILES=(cached-dmg/*/*.dmg)
-          ls -lh "${DMG_FILES[@]}"
-          FIRST_NAME="$(basename "${DMG_FILES[0]}")"
-          VERSION="$(echo "$FIRST_NAME" | sed -E 's/^Cherry-Studio-(.+)-mac-(arm64|x64)\.dmg$/\1/')"
-          TAG="v${VERSION}"
-          NOTES=$(cat <<'EOF'
-          ## Cherry Studio 精简并发版 (macOS DMG)
-
-          ### 定制优化内容
-          - **界面精简**：仅保留 **AI 绘画**、**文件/图片库** 与 **设置**，默认启动直达 AI 绘画，并关闭官方后台自动检查更新。
-          - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
-          - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
-          - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
-
-          ### macOS 首次打开说明（未购买 Apple 开发者证书签名）
-          - **Apple Silicon (M1 / M2 / M3 / M4)** 请下载 `*-arm64.dmg`；**Intel Mac** 请下载 `*-x64.dmg`。
-          - 拖入 `Applications`（应用程序）后，如遇 macOS 提示“已损坏，无法打开”，请在终端执行一次：
-            ```bash
-            sudo xattr -rd com.apple.quarantine "/Applications/Cherry Studio.app"
-            ```
-          EOF
-          )
-
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${DMG_FILES[@]}" --clobber --repo "$REPO"
-          else
-            gh release create "$TAG" "${DMG_FILES[@]}" \
-              --repo "$REPO" \
-              --target custom-lite \
-              --title "Cherry Studio Lite v${VERSION} (macOS)" \
+              --title "Cherry Studio Lite v${VERSION} (macOS Slim)" \
               --notes "$NOTES"
           fi

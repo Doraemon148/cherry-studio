@@ -209,8 +209,8 @@ export const WINDOW_TYPE_REGISTRY: Partial<Record<WindowType, WindowTypeMetadata
       // reuse-safe. Do NOT add recycleMaxSize (or otherwise enable recycle) here without first
       // making the renderer re-initialize on window.reused; otherwise a recycled window would
       // keep displaying its previous tab.
-      standbySize: 1,
-      warmup: 'eager'
+      standbySize: 0,
+      warmup: 'lazy'
     },
     htmlPath: 'windows/subWindow/index.html',
     // preload omitted → defaults to 'preload.js' (full API preload).
@@ -508,22 +508,11 @@ export const WINDOW_TYPE_REGISTRY: Partial<Record<WindowType, WindowTypeMetadata
       macRestoreFocusOnHide: true
     },
     poolConfig: {
-      // Producer axis: always keep one pre-warmed idle window. On every open(),
-      // an async setImmediate replacement is scheduled so the next action recycles
-      // instantly — the action window is user-facing and must not block on create.
-      standbySize: 1,
-      // Consumer axis: allow a small burst of concurrent action windows to be
-      // recycled for reuse (triggered when a second action fires while the first
-      // is still open). Beyond 3, close destroys.
+      standbySize: 0,
       recycleMaxSize: 3,
-      // Burst cleanup: after the pool grew above standbySize due to bursts,
-      // shed one extra idle window per minute back down toward standbySize.
       decayInterval: 60,
-      // Full idle release: after 5 minutes of no action, trim the recycle
-      // buffer down to the standby window. standbySize is preserved as a
-      // permanent availability commitment.
       inactivityTimeout: 300,
-      warmup: 'eager'
+      warmup: 'lazy'
     }
   },
 
@@ -567,11 +556,11 @@ export const WINDOW_TYPE_REGISTRY: Partial<Record<WindowType, WindowTypeMetadata
       macRestoreFocusOnHide: true
     },
     poolConfig: {
-      standbySize: 1,
+      standbySize: 0,
       recycleMaxSize: 3,
       decayInterval: 60,
       inactivityTimeout: 300,
-      warmup: 'eager'
+      warmup: 'lazy'
     }
   },
 

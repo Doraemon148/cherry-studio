@@ -925,15 +925,13 @@ export const AppShellTabBar = ({
           minHeight: isWin ? 'env(titlebar-area-height, 0px)' : undefined,
           paddingLeft:
             (isMac || hasLeadingWindowControls) && !isFullscreen
-              ? isFocusedTab
-                ? `calc(${leadingWindowControlsWidth} + 2px)`
-                : `max(0px, calc(${leadingWindowControlsWidth} - max(0.375rem, var(--sidebar-width, 0px)) + 2px))`
+              ? `calc(${leadingWindowControlsWidth} + ${isFocusedTab ? '2px' : '6px'})`
               : undefined
         }}
         className={cn(
           'shell-navigation relative flex h-11 w-full shrink-0 items-center gap-2 select-none [-webkit-app-region:drag]',
           isMacTransparentWindow ? 'bg-transparent' : 'bg-sidebar',
-          'pl-0'
+          (isMac || hasLeadingWindowControls) && !isFullscreen ? 'pl-0' : 'pl-1.5'
         )}>
         {/* Tab buttons are no-drag; empty tabbar space remains available for moving the window. */}
         <div
@@ -1165,12 +1163,12 @@ export const AppShellTabBar = ({
 
           {/* Launchpad button — sticky so it hugs the last tab but never scrolls away */}
           {!isFocusedTab && (
-            <Tooltip placement="bottom" content={t('title.launchpad')} delay={800}>
+            <Tooltip placement="bottom" content={t('title.paintings')} delay={800}>
               <button
                 ref={rightInsetRef}
                 type="button"
                 data-launchpad-button
-                aria-label={t('title.launchpad')}
+                aria-label={t('title.paintings')}
                 onClick={handleOpenLaunchpad}
                 className={cn(
                   'sticky right-0 ml-0.5 flex h-7 w-7 shrink-0 appearance-none items-center justify-center rounded-[10px] border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-colors [-webkit-app-region:no-drag] hover:text-sidebar-foreground',

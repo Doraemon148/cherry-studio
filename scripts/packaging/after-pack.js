@@ -56,12 +56,10 @@ exports.installComputerUseRuntime = installComputerUseRuntime
 exports.default = async function (
   context,
   {
-    installRuntime = installComputerUseRuntime,
     readMetadata = readProjectBuildMetadata,
     replaceBetterSqlite3 = replacePackagedBetterSqlite3
   } = {}
 ) {
-  installRuntime(context)
   const platform = context.packager.platform.name
   if (platform === 'windows') {
     fs.rmSync(path.join(context.appOutDir, 'LICENSE.electron.txt'), { force: true })

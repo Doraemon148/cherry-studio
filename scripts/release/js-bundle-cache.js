@@ -179,23 +179,6 @@ const BUNDLE_UNITS = [
     inputPaths: [...SHARED_BUILD_INPUTS, 'tsconfig.node.json', 'src/preload', 'src/shared', 'packages/web-search'],
     excludeInputPaths: [],
     envKeys: ['SENTRY_SOURCE_MAP_UPLOAD', 'SENTRY_ORG', 'SENTRY_PROJECT']
-  },
-  {
-    name: 'pi-acp',
-    outDir: 'out/pi-acp',
-    requiresAgentRuntimes: false,
-    hasSecrets: false,
-    excludeFromCache: [],
-    inputPaths: [
-      'electron.vite.pi.config.ts',
-      'pnpm-lock.yaml',
-      'pnpm-workspace.yaml',
-      '.node-version',
-      'patches',
-      'packages/agent-runtime-pi-acp/package.json'
-    ],
-    excludeInputPaths: [],
-    envKeys: []
   }
 ]
 

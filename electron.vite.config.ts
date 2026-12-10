@@ -221,15 +221,9 @@ const RENDERER_MAIN_INPUTS = {
   subWindow: resolve(__dirname, 'src/renderer/windows/subWindow/index.html')
 }
 const RENDERER_AUX_INPUTS = {
-  quickAssistant: resolve(__dirname, 'src/renderer/windows/quickAssistant/index.html'),
-  selectionToolbar: resolve(__dirname, 'src/renderer/windows/selection/toolbar/index.html'),
-  selectionAction: resolve(__dirname, 'src/renderer/windows/selection/action/index.html'),
-  selectionAgent: resolve(__dirname, 'src/renderer/windows/selection/agent/index.html'),
-  selectionCapsule: resolve(__dirname, 'src/renderer/windows/selection/capsule/index.html'),
   databaseUpgrade: resolve(__dirname, 'src/renderer/windows/databaseUpgrade/index.html'),
   legacyUpgrade: resolve(__dirname, 'src/renderer/windows/legacyUpgrade/index.html'),
-  userDataRelocation: resolve(__dirname, 'src/renderer/windows/userDataRelocation/index.html'),
-  screenshot: resolve(__dirname, 'src/renderer/windows/screenshot/index.html')
+  userDataRelocation: resolve(__dirname, 'src/renderer/windows/userDataRelocation/index.html')
 }
 const rendererGroup = process.env.CHERRY_RENDERER_GROUP?.trim()
 if (rendererGroup && rendererGroup !== 'main' && rendererGroup !== 'aux') {

@@ -1,74 +1,48 @@
-import { CircleArrowUp, Settings } from 'lucide-react'
+import { FolderOpen, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Tooltip } from '@cherrystudio/ui'
-import { usePersistCache } from '@data/hooks/useCache'
-import { loggerService } from '@logger'
 import { CommandTooltip } from '@renderer/components/command'
-import { getSidebarLayout } from '@renderer/components/Sidebar'
-import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
+import { useTabs } from '@renderer/hooks/tab'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 
 import { WindowControls } from '../WindowControls'
 
-const logger = loggerService.withContext('ShellTabBarActions')
-
-export function AppUpdateButton({ placement = 'bottom' }: { placement?: 'top' | 'right' | 'bottom' | 'left' }) {
-  const { t } = useTranslation()
-  const { appUpdateState } = useAppUpdateState()
-  const hasUpdateAction = Boolean(appUpdateState.available && appUpdateState.downloaded && appUpdateState.info)
-
-  if (!hasUpdateAction) return null
-
-  const handleUpdateClick = () => {
-    const releaseInfo = appUpdateState.info
-    if (!releaseInfo) return
-
-    void import('@renderer/components/UpdateDialogPopup')
-      .then(({ default: UpdateDialogPopup }) => UpdateDialogPopup.show({ releaseInfo }))
-      .catch((error) => logger.error('Failed to open update dialog', error as Error))
-  }
-
-  const updateLabel = appUpdateState.info
-    ? t('settings.about.updateAvailable', { version: appUpdateState.info.version })
-    : t('button.update_available')
-
-  return (
-    <Tooltip content={updateLabel} placement={placement} delay={800}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={updateLabel}
-        onClick={handleUpdateClick}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent">
-        <CircleArrowUp className="lucide-custom size-[18px] text-success" strokeWidth={1.8} />
-      </Button>
-    </Tooltip>
-  )
+export function AppUpdateButton(props?: { placement?: 'top' | 'right' | 'bottom' | 'left' }) {
+  void props
+  return null
 }
 
 export function ShellTabBarActions() {
   const { t } = useTranslation()
-  const [sidebarWidth] = usePersistCache('ui.sidebar.width')
-  const sidebarLayout = getSidebarLayout(sidebarWidth)
+  const { openTab } = useTabs()
 
   return (
     <div className="flex h-full shrink-0 items-stretch">
       <div className="flex items-center gap-1 pr-2 [-webkit-app-region:no-drag]">
-        {sidebarLayout === 'hidden' && (
-          <CommandTooltip command="app.settings.open" label={t('settings.title')} placement="bottom" delay={800}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t('settings.title')}
-              onClick={() => openSettingsTab()}
-              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
-              <Settings size={16} strokeWidth={1.8} />
-            </Button>
-          </CommandTooltip>
-        )}
+        <Tooltip content={t('title.files')} placement="bottom" delay={600}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('title.files')}
+            onClick={() => openTab('/app/files', { title: t('title.files') })}
+            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
+            <FolderOpen size={16} strokeWidth={1.8} />
+          </Button>
+        </Tooltip>
+
+        <CommandTooltip command="app.settings.open" label={t('settings.title')} placement="bottom" delay={800}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('settings.title')}
+            onClick={() => openSettingsTab()}
+            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
+            <Settings size={16} strokeWidth={1.8} />
+          </Button>
+        </CommandTooltip>
       </div>
 
       <WindowControls />

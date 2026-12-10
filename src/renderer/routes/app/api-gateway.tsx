@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import ApiGatewayPage from '@renderer/pages/apiGateway/ApiGatewayPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/app/api-gateway')({
-  component: ApiGatewayPage
+  beforeLoad: () => {
+    throw redirect({ to: '/app/paintings', replace: true })
+  },
+  component: () => null
 })

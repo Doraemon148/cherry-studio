@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import WebSearchSettings from '@renderer/pages/settings/WebSearchSettings/WebSearchSettings'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/settings/websearch')({
-  component: WebSearchSettings
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/provider', replace: true })
+  },
+  component: () => null
 })

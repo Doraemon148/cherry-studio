@@ -1,50 +1,32 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 
-import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
-import AppLogo from '@renderer/assets/images/logo.png'
-import {
-  CORE_SIDEBAR_SHORTCUT_PROVIDERS,
-  SidebarShortcutRegistry,
-  SidebarShortcutRegistryProvider
-} from '@renderer/components/app/sidebarShortcuts'
 import { CodeStyleProvider } from '@renderer/components/CodeStyleProvider'
 import { CommandContextKeyProvider, CommandProvider } from '@renderer/components/command'
-import { ConversationNotificationRuntime } from '@renderer/components/ConversationNotificationRuntime'
-import { DictationShortcutHost } from '@renderer/components/DictationShortcutHost'
 import { ErrorBoundary } from '@renderer/components/ErrorBoundary'
 import { FileEditSessionProvider } from '@renderer/components/FileEditSessionProvider'
 import { AppShell } from '@renderer/components/layout/AppShell'
 import { TabsProvider } from '@renderer/components/layout/TabsProvider'
 import { MandatoryGateProvider } from '@renderer/components/MandatoryGateProvider'
-import { McpInteractionHost } from '@renderer/components/McpInteractionHost'
 import { PopupHost } from '@renderer/components/PopupHost'
+import { settingsMenu } from '@renderer/components/settingsMenu'
 import { ThemeProvider } from '@renderer/components/ThemeProvider'
 import ToastHost from '@renderer/components/ToastHost'
-import { VoicePlaybackHost } from '@renderer/components/VoicePlaybackHost'
 import { WindowFatalFallback } from '@renderer/components/WindowFatalFallback'
 import { useMainWindowNavigation, useTabs } from '@renderer/hooks/tab'
 import { useAutoReadPreferenceSync } from '@renderer/hooks/useAutoReadPreferenceSync'
-import { useIsPrivacyUpdateRequired } from '@renderer/hooks/useIsPrivacyUpdateRequired'
 import { useStorageMonitorNotification } from '@renderer/hooks/useStorageMonitorNotification'
 import { useWindowRuntime } from '@renderer/hooks/useWindowRuntime'
 import { ipcApi } from '@renderer/ipc'
-import { registerImageModeChooser } from '@renderer/services/imageExportModeChooser'
 import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
-import { getSidebarDefaultLandingUrl } from '@renderer/utils/sidebar'
 import { WindowFileEditRecovery } from '@renderer/windows/WindowFileEditRecovery'
 import type { Tab } from '@shared/data/cache/cacheValueTypes'
-import { isSettingsPath } from '@shared/data/types/settingsPath'
+import { DEFAULT_SETTINGS_PATH, isSettingsPath } from '@shared/data/types/settingsPath'
 
-import { useAppUpdateHandler } from './hooks/useAppUpdateHandler'
 import { useAutoBackupEvents } from './hooks/useAutoBackupEvents'
-import { useCherryCloudSubscriptionReminder } from './hooks/useCherryCloudSubscriptionReminder'
-import { useTopicNamingErrorNotification } from './hooks/useTopicNamingErrorNotification'
-import { PrivacyPolicyUpdateGate } from './privacy/PrivacyPolicyUpdateGate'
 
 const logger = loggerService.withContext('MainApp')
-const OnboardingPage = lazy(() => import('./onboarding/OnboardingPage'))
 
 function MainContentReady(): null {
   useLayoutEffect(() => {
@@ -73,60 +55,28 @@ function MainWindowFatalFallback(props: React.ComponentProps<typeof WindowFatalF
   )
 }
 
-function BootFallback(): React.ReactElement {
-  return (
-    <div className="fixed inset-0 flex items-center justify-center">
-      <img src={AppLogo} alt="" className="w-25 rounded-full" />
-    </div>
-  )
-}
-// Behavior leaf inside the providers: the shared window runtime plus the main-only
-// concerns, then the popup/toast hosts. It sits inside the providers but outside every
-// TabRouter/<Activity>, so these window-scoped subscriptions and DOM sync are never
-// torn down when a background tab hides.
-//
-// useAppUpdateHandler / useAutoBackupEvents / useStorageMonitorNotification / useTopicNamingErrorNotification are
-// intentionally main-only (update events only reach the main window; the storage warning and
-// topic-naming-failed toast must not duplicate across windows) and intentionally React hooks:
-// they depend on React-visible
-// cache/toast state and manage their own effect cleanup, and the renderer has no
-// service lifecycle container, so a service would only add manual start/stop.
-//
-// Headless: it runs hooks and renders nothing. The popup/toast hosts are explicit
-// siblings in the App JSX below, so a window's host composition is visible there.
 function MainWindowRuntime(): null {
   useWindowRuntime()
   useAutoReadPreferenceSync()
   useMainWindowNavigation()
-
-  // Register the real (component-layer) image-mode popup behind the services seam.
-  // subWindow registers the same effect (SubWindowApp) — detached tabs render the
-  // same route tree and can export too; other windows never reach these exports.
-  useEffect(() => {
-    registerImageModeChooser((imageCount) =>
-      import('@renderer/components/MarkdownImageExportPopup').then((m) => m.default.show({ imageCount }))
-    )
-  }, [])
-
-  useAppUpdateHandler()
   useAutoBackupEvents()
   useStorageMonitorNotification()
-  useTopicNamingErrorNotification()
-  useCherryCloudSubscriptionReminder()
 
   return null
 }
 
-const LITE_ALLOWED_TAB_PREFIXES = [
-  '/app/paintings',
-  '/app/files',
-  '/app/file-preview',
-  '/app/launchpad',
-  '/app/release-notes'
-] as const
+const LITE_ALLOWED_TAB_PREFIXES = ['/app/paintings', '/app/files', '/app/file-preview', '/app/release-notes'] as const
+
+function isLiteAllowedSettingsUrl(url: string): boolean {
+  const pathname = parseAppRouteUrl(url)?.pathname ?? url
+  if (pathname === '/settings' || pathname === '/settings/' || pathname === '/settings/search') {
+    return true
+  }
+  return settingsMenu.some(({ route }) => pathname === route || pathname.startsWith(`${route}/`))
+}
 
 function isLiteAllowedTabUrl(url: string): boolean {
-  if (isSettingsPath(url)) return true
+  if (isSettingsPath(url)) return isLiteAllowedSettingsUrl(url)
   const pathname = parseAppRouteUrl(url)?.pathname ?? url
   return LITE_ALLOWED_TAB_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
 }
@@ -141,9 +91,10 @@ function LiteTabSanitizer(): null {
         continue
       }
       if (!isLiteAllowedTabUrl(tab.url)) {
+        const nextUrl = isSettingsPath(tab.url) ? DEFAULT_SETTINGS_PATH : '/app/paintings'
         updateTab(tab.id, {
-          url: '/app/paintings',
-          title: getDefaultRouteTitle('/app/paintings'),
+          url: nextUrl,
+          title: getDefaultRouteTitle(nextUrl),
           icon: undefined,
           metadata: undefined
         })
@@ -155,53 +106,29 @@ function LiteTabSanitizer(): null {
 }
 
 export function MainWindowContent(): React.ReactElement {
-  const [providerSetupStatus] = usePreference('app.onboarding.provider_setup.status')
-  const [sidebarShortcuts] = usePreference('ui.sidebar_shortcut')
-  const [defaultPaintingProvider] = usePreference('feature.paintings.default_provider')
-  const sidebarShortcutRegistry = useMemo(() => new SidebarShortcutRegistry(CORE_SIDEBAR_SHORTCUT_PROVIDERS), [])
-  const privacyUpdateRequired = useIsPrivacyUpdateRequired()
-  // Onboarding collects privacy consent itself, so the gate only owns the window afterwards.
-  const privacyGateOpen = providerSetupStatus !== 'pending' && privacyUpdateRequired
-
   const initialDefaultTab = useMemo<Tab>(
     () => ({
       id: 'home',
       type: 'route',
-      url: getSidebarDefaultLandingUrl(sidebarShortcuts, defaultPaintingProvider) || '/app/paintings',
+      url: '/app/paintings',
       title: '',
       lastAccessTime: Date.now(),
       isDormant: false
     }),
-    [defaultPaintingProvider, sidebarShortcuts]
+    []
   )
 
   return (
     <TabsProvider initialDefaultTab={initialDefaultTab}>
-      <SidebarShortcutRegistryProvider registry={sidebarShortcutRegistry}>
-        <MandatoryGateProvider open={privacyGateOpen}>
-          {providerSetupStatus === 'pending' ? (
-            <Suspense fallback={<BootFallback />}>
-              <OnboardingPage />
-              <MainContentReady />
-            </Suspense>
-          ) : (
-            <>
-              <AppShell />
-              <MainContentReady />
-            </>
-          )}
-          <LiteTabSanitizer />
-          <MainWindowRuntime />
-          <ConversationNotificationRuntime />
-          <McpInteractionHost />
-          <PopupHost />
-          <ToastHost />
-          <WindowFileEditRecovery />
-          <DictationShortcutHost />
-          <VoicePlaybackHost />
-          {providerSetupStatus === 'pending' ? null : <PrivacyPolicyUpdateGate />}
-        </MandatoryGateProvider>
-      </SidebarShortcutRegistryProvider>
+      <MandatoryGateProvider open={false}>
+        <AppShell />
+        <MainContentReady />
+        <LiteTabSanitizer />
+        <MainWindowRuntime />
+        <PopupHost />
+        <ToastHost />
+        <WindowFileEditRecovery />
+      </MandatoryGateProvider>
     </TabsProvider>
   )
 }

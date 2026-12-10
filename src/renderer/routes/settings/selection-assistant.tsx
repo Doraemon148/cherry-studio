@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-import SelectionAssistantSettings from '@renderer/pages/settings/SelectionAssistantSettings/SelectionAssistantSettings'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/settings/selection-assistant')({
-  component: SelectionAssistantSettings
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/provider', replace: true })
+  },
+  component: () => null
 })

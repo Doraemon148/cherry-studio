@@ -3,7 +3,9 @@ import type { Provider } from '@shared/data/types/provider'
 import { isCherryAIProvider } from '@shared/utils/provider'
 
 export function isProviderSettingsListVisibleProvider(provider: Provider): boolean {
-  // The local embedding provider is download-managed, so exposing generic
-  // edit/disable/delete controls would bypass its weight lifecycle checks.
+  // Hide CherryHQ commercial/OAuth managed providers (CherryAI & CherryIN) and internal local-embedding.
+  if (provider.id === 'cherryin' && !provider.isEnabled) {
+    return false
+  }
   return !isCherryAIProvider(provider) && provider.id !== LOCAL_EMBEDDING_PROVIDER_ID
 }
