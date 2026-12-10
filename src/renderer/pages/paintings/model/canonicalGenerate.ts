@@ -177,13 +177,22 @@ export async function canonicalGenerate<T extends PaintingData>(
   // A mask only applies to an edit of the first input image.
   const mask = mode === 'edit' && inputImageFiles.length > 0 ? painting.maskDataUrl : undefined
 
+  const wireParamValues = (() => {
+    if (!isSeedream5xTargetModel(modelId)) return paramValues
+    const sanitized = sanitizeSeedreamImageParams(paramValues)
+    if (typeof paramValues.numImages === 'number' && paramValues.numImages > 1) {
+      sanitized.numImages = paramValues.numImages
+    }
+    return sanitized
+  })()
+
   return generatePainting({
     provider,
     signal: abortController.signal,
     modelId,
     prompt,
     ...(options.mode && { mode: options.mode }),
-    paramValues: isSeedream5xTargetModel(modelId) ? sanitizeSeedreamImageParams(paramValues) : paramValues,
+    paramValues: wireParamValues,
     ...(painting.requestTimeoutMs && { requestTimeoutMs: painting.requestTimeoutMs }),
     ...(inputImages && { inputImages }),
     ...(mask && { mask })

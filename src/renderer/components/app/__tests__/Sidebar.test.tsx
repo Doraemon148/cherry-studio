@@ -379,13 +379,10 @@ describe('app Sidebar', () => {
     expect(screen.getByTestId('floating-sidebar')).toBeVisible()
   })
 
-  it('keeps the update action independent from the account menu', async () => {
-    const user = userEvent.setup()
+  it('hides the automatic update button in the custom Lite edition', () => {
     render(<Sidebar />)
 
-    await user.click(screen.getByRole('button', { name: 'Install update' }))
-
-    expect(mocks.showUpdatePopup).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Install update' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('account-menu')).not.toBeInTheDocument()
   })
 

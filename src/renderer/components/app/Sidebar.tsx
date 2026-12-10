@@ -28,7 +28,6 @@ import { toast } from '@renderer/services/toast'
 import { isMac } from '@renderer/utils/platform'
 
 import { HelpMenu } from '../layout/HelpMenu'
-import { AppUpdateButton } from '../layout/ShellTabBarActions'
 import { useNotificationCenter } from '../NotificationCenter'
 import {
   getSidebarDisplayWidth,
@@ -262,12 +261,16 @@ export default function Sidebar({
                   }
                 ]
               : []),
-            {
-              type: 'item' as const,
-              id: `sidebar.remove.${shortcut.id}`,
-              label: t('launchpad.unpin_from_sidebar'),
-              onSelect: () => remove(shortcut.target)
-            }
+            ...(shortcut.target.locator.providerId !== 'core.app'
+              ? [
+                  {
+                    type: 'item' as const,
+                    id: `sidebar.remove.${shortcut.id}`,
+                    label: t('launchpad.unpin_from_sidebar'),
+                    onSelect: () => remove(shortcut.target)
+                  }
+                ]
+              : [])
           ]
         }
       }),
@@ -326,7 +329,7 @@ export default function Sidebar({
           </Tooltip>
         )
       : undefined,
-    userAction: layout === 'full' ? <AppUpdateButton placement="top" /> : undefined,
+    userAction: undefined,
     renderUserTrigger: renderSidebarUserTrigger,
     onEntriesReorder: handleReorder
   }

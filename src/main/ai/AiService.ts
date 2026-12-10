@@ -1287,9 +1287,76 @@ export class AiService extends BaseService {
    * delegates here (the registry is service state).
    */
   async runImageRequest(requestId: string, payload: AiImageRequest): Promise<AiImageResult> {
-    return this.runWithAbort(requestId, (signal) =>
-      this.generateImage({ ...payload, requestOptions: { ...payload.requestOptions, signal } })
-    )
+    return this.runWithAbort(requestId, async (signal) => {
+      const rawCount = payload.paramValues.numImages
+      const count =
+        typeof rawCount === 'number' && Number.isFinite(rawCount) ? Math.max(1, Math.min(10, Math.trunc(rawCount))) : 1
+
+      if (count <= 1) {
+        return this.generateImage({ ...payload, requestOptions: { ...payload.requestOptions, signal } })
+      }
+
+      const baseSeed =
+        typeof payload.paramValues.seed === 'number' && Number.isFinite(payload.paramValues.seed)
+          ? payload.paramValues.seed
+          : undefined
+
+      const maxConcurrency = 4
+      const results: Array<PromiseSettledResult<AiImageResult>> = new Array(count)
+      let nextIndex = 0
+
+      const runWorker = async () => {
+        while (nextIndex < count) {
+          if (signal.aborted) return
+          const index = nextIndex++
+          try {
+            const value = await this.generateImage({
+              ...payload,
+              paramValues: {
+                ...payload.paramValues,
+                numImages: 1,
+                ...(baseSeed !== undefined ? { seed: baseSeed + index } : {})
+              },
+              requestOptions: { ...payload.requestOptions, signal }
+            })
+            results[index] = { status: 'fulfilled', value }
+          } catch (reason) {
+            results[index] = { status: 'rejected', reason }
+          }
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.min(maxConcurrency, count) }, () => runWorker()))
+
+      if (signal.aborted) {
+        throw new DOMException('Image generation aborted', 'AbortError')
+      }
+
+      const files: AiImageResult['files'] = []
+      const errors: unknown[] = []
+      for (const entry of results) {
+        if (!entry) continue
+        if (entry.status === 'fulfilled') {
+          files.push(...entry.value.files)
+        } else {
+          errors.push(entry.reason)
+        }
+      }
+
+      if (files.length > 0) {
+        if (errors.length > 0) {
+          logger.warn('Partial failure in concurrent image generation fan-out', {
+            uniqueModelId: payload.uniqueModelId,
+            requestedCount: count,
+            succeededFiles: files.length,
+            failedSubRequests: errors.length
+          })
+        }
+        return { files }
+      }
+
+      throw errors[0] ?? createPaintingGenerateError('GENERATE_FAILED')
+    })
   }
 
   #applySeedream5xGate(params: ParamValues, model: Model, provider: Provider): ParamValues {

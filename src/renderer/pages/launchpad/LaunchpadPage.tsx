@@ -232,7 +232,7 @@ export default function LaunchpadPage() {
     setOrderedMiniApps((prev) => (sameMiniAppItems(prev, sortedMiniApps) ? prev : sortedMiniApps))
   }, [sortedMiniApps])
 
-  const launchpadMiniAppsVisible = orderedMiniApps.length > 0
+  const launchpadMiniAppsVisible = false
 
   const handleAppsSortEnd = useCallback(
     ({ oldIndex, newIndex }: { oldIndex: number; newIndex: number }) => {

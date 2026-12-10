@@ -146,7 +146,8 @@ export class AppUpdaterService extends BaseService {
     // Packaged builds use app-update.yml generated from electron-builder.yml;
     // development uses the repository's dev-app-update.yml.
     autoUpdater.forceDevUpdateConfig = !app.isPackaged
-    autoUpdater.autoDownload = application.get('PreferenceService').get('app.dist.auto_update.enabled')
+    // Disabled in custom Lite edition so upstream Cherry Studio releases never auto-overwrite it.
+    autoUpdater.autoDownload = false
     // Never auto-install on quit - user must explicitly click "Install Now"
     // Auto-install on quit can cause issues: unexpected updates on restart,
     // corruption if system shuts down during install, or app uninstall on force shutdown
@@ -180,9 +181,9 @@ export class AppUpdaterService extends BaseService {
       autoUpdater.autoDownload = false
     })
 
-    // Development builds skip automatic checks but still support manual checks.
-    // Portable builds do not perform update checks.
-    if (!app.isPackaged || this.isPortable()) {
+    // Automatic background update checks are disabled in the custom Lite edition.
+    const disableAutoUpdateCheck: boolean = true
+    if (disableAutoUpdateCheck || !app.isPackaged || this.isPortable()) {
       return
     }
     this.scheduleNextUpdateCheck(INITIAL_CHECK_DELAY_MS)

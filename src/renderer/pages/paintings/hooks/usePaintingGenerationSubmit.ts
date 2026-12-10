@@ -74,7 +74,7 @@ export function usePaintingGenerationSubmit({
 
   const submit = useCallback(
     async (materialize: MaterializeInputs) => {
-      if (generating || submittingRef.current) return
+      if (submittingRef.current) return
       submittingRef.current = true
       setSubmitting(true)
       setPreparing(true)
@@ -96,14 +96,23 @@ export function usePaintingGenerationSubmit({
         // dropped the failed chip and told the user; generating anyway would spend
         // the request on a silently smaller input set.
         if (!complete) return
-        await generate(entries, () => setPreparing(false))
+        await new Promise<void>((resolvePrepared) => {
+          let settled = false
+          const finishPrepare = () => {
+            if (settled) return
+            settled = true
+            setPreparing(false)
+            resolvePrepared()
+          }
+          void Promise.resolve(generate(entries, finishPrepare)).finally(finishPrepare)
+        })
       } finally {
         submittingRef.current = false
         setSubmitting(false)
         setPreparing(false)
       }
     },
-    [generate, generating, painting, provider, validateBeforeGenerate]
+    [generate, painting, provider, validateBeforeGenerate]
   )
 
   return { generating, submitting, preparing, submit, cancel }

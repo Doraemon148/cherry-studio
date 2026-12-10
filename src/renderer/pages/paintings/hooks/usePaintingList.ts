@@ -11,6 +11,7 @@ import { isDataApiNotFoundError } from '@shared/data/api/errors'
 
 import { presentPaintingGenerateError } from '../errors/paintingGenerateError'
 import { paintingDataToUpdateDto } from '../model/mappers/paintingDataToUpdateDto'
+import { isPaintingGenerationRunning } from '../model/paintingAbortControllerStore'
 import { createDefaultPainting, type PaintingDraftDefaults } from '../model/paintingPipeline'
 import type { PaintingData } from '../model/types/paintingData'
 
@@ -55,7 +56,7 @@ export function usePaintingList({
 
   const saveCurrent = useCallback(async () => {
     const current = paintingRef.current
-    if (!current.persistedAt) {
+    if (!current.persistedAt || isPaintingGenerationRunning(current.id) || current.generationStatus === 'running') {
       return true
     }
 

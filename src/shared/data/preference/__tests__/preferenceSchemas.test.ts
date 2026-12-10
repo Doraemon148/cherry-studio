@@ -46,30 +46,23 @@ describe('DefaultPreferences', () => {
     expect(recognitionModelId).toBe('')
   })
 
-  it('preserves the legacy favorites shape independently of resource shortcut defaults', () => {
+  it('defaults sidebar favorites and shortcuts to paintings and files in the Lite edition', () => {
     const legacyFavorites: PreferenceSchemas['default']['ui.sidebar.favorites'] = [
-      { type: 'app', id: 'agents' },
-      { type: 'app', id: 'assistants' },
-      { type: 'app', id: 'translate' },
       { type: 'app', id: 'paintings' },
-      { type: 'app', id: 'knowledge' }
+      { type: 'app', id: 'files' }
     ]
     expect(DefaultPreferences.default['ui.sidebar.favorites']).toEqual(legacyFavorites)
+    expect(DefaultPreferences.default['app.dist.auto_update.enabled']).toBe(false)
 
-    const sidebarShortcutsDefault: PreferenceSchemas['default']['ui.sidebar_shortcut'] = [
-      'agents',
-      'assistants',
-      'scheduled_tasks',
-      'translate',
-      'paintings',
-      'knowledge'
-    ].map((resourceId) => {
-      const target: SidebarShortcutTarget = {
-        kind: 'resource',
-        locator: { providerId: 'core.app', resourceId }
+    const sidebarShortcutsDefault: PreferenceSchemas['default']['ui.sidebar_shortcut'] = ['paintings', 'files'].map(
+      (resourceId) => {
+        const target: SidebarShortcutTarget = {
+          kind: 'resource',
+          locator: { providerId: 'core.app', resourceId }
+        }
+        return { type: 'shortcut', id: createSidebarShortcutId(target), target }
       }
-      return { type: 'shortcut', id: createSidebarShortcutId(target), target }
-    })
+    )
 
     expect(DefaultPreferences.default['ui.sidebar_shortcut']).toEqual(sidebarShortcutsDefault)
   })

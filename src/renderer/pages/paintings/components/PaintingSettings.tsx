@@ -11,6 +11,7 @@ import { imageGenerationToFields } from '../form/imageGenerationToFields'
 import { PaintingFieldRenderer } from '../form/PaintingFieldRenderer'
 import { useImageGenerationSupport } from '../hooks/useImageGenerationSupport'
 import type { PaintingData } from '../model/types/paintingData'
+import { withConcurrentBatchSupport } from '../utils/concurrentBatchSupport'
 import { supportsImageRequestTimeout } from '../utils/imageGenerationTimeout'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
 import PaintingSectionTitle from './PaintingSectionTitle'
@@ -87,12 +88,16 @@ const PaintingSettings: FC<PaintingSettingsProps> = ({
   // The override only reaches transports that apply it; hide it where the value would be inert.
   const requestTimeoutSupported = supportsImageRequestTimeout(painting.providerId)
   const registrySupport = useImageGenerationSupport(painting.providerId, painting.model)
+  const effectiveSupport = useMemo(
+    () => (painting.model ? withConcurrentBatchSupport(registrySupport) : registrySupport),
+    [painting.model, registrySupport]
+  )
   const configItems = useMemo(
     () =>
-      imageGenerationToFields(registrySupport, {
+      imageGenerationToFields(effectiveSupport, {
         mode: tabToImageGenerationMode(painting.mode, inputImageCount)
       }),
-    [registrySupport, painting.mode, inputImageCount]
+    [effectiveSupport, painting.mode, inputImageCount]
   )
 
   return (

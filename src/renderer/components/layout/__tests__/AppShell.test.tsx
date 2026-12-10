@@ -223,12 +223,12 @@ describe('AppShell', () => {
     })
   })
 
-  it('opens global search from the shell-level shortcut', () => {
+  it('keeps global search disabled from the shell-level shortcut in the Lite edition', () => {
     render(<AppShell />)
 
     mocks.commandHandlers.get('app.search')?.handler()
 
-    expect(mocks.showSearchPopup).toHaveBeenCalledTimes(1)
+    expect(mocks.showSearchPopup).not.toHaveBeenCalled()
   })
 
   it('restores the tab that was active before Settings when the focused tab closes or detaches', () => {

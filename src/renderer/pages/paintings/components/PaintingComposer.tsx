@@ -1,4 +1,4 @@
-import { BookOpen, Settings2 } from 'lucide-react'
+import { BookOpen, CirclePause, Settings2 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -53,6 +53,7 @@ import type { MaterializeInputs } from '../hooks/usePaintingGenerationSubmit'
 import type { PaintingData } from '../model/types/paintingData'
 import { computeImageNaturalSize } from '../utils/computeImageNaturalSize'
 import { computeModeSwitchPatch } from '../utils/computeModelFieldReset'
+import { withConcurrentBatchSupport } from '../utils/concurrentBatchSupport'
 import { supportsImageRequestTimeout } from '../utils/imageGenerationTimeout'
 import { supportsMaskedEditing } from '../utils/paintingMask'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
@@ -181,9 +182,13 @@ const PaintingParamsButton: FC<{
   const { files } = useComposerToolState()
   const imageCount = files.filter((file) => file.type === FILE_TYPE.IMAGE).length
   const registrySupport = useImageGenerationSupport(painting.providerId, painting.model)
+  const effectiveSupport = useMemo(
+    () => (painting.model ? withConcurrentBatchSupport(registrySupport) : registrySupport),
+    [painting.model, registrySupport]
+  )
   const configItems = useMemo(
-    () => imageGenerationToFields(registrySupport, { mode: tabToImageGenerationMode(painting.mode, imageCount) }),
-    [registrySupport, painting.mode, imageCount]
+    () => imageGenerationToFields(effectiveSupport, { mode: tabToImageGenerationMode(painting.mode, imageCount) }),
+    [effectiveSupport, painting.mode, imageCount]
   )
   const summary = useMemo(() => paramsSummary(painting.params, configItems, t), [painting.params, configItems, t])
 
@@ -402,6 +407,14 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
   // keeps no send state of its own.
   const handleSendDraft = useCallback(() => onGenerate(materializeInputs), [materializeInputs, onGenerate])
 
+  const sendDisabled =
+    submitting ||
+    !model ||
+    (text.trim().length === 0 && files.length === 0) ||
+    missingRequiredImage ||
+    maskSvgConflict ||
+    upscale8kBlocked
+
   return (
     <ComposerToolDerivedStateProvider couldAddImageFile={couldAddImageFile} extensions={PAINTING_IMAGE_EXTS}>
       <ComposerToolRuntimeHost scope={PAINTING_SCOPE} model={model} />
@@ -428,15 +441,7 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
           ) : undefined
         }
         placeholder={placeholder}
-        sendDisabled={
-          generating ||
-          submitting ||
-          !model ||
-          (text.trim().length === 0 && files.length === 0) ||
-          missingRequiredImage ||
-          maskSvgConflict ||
-          upscale8kBlocked
-        }
+        sendDisabled={sendDisabled}
         sendBlockedReason={
           missingRequiredImage
             ? t(upscaleActive ? 'paintings.upscale.image_required' : 'paintings.edit.image_required')
@@ -462,7 +467,23 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
         getToolLaunchers={() => getLaunchers()}
         toolLaunchersVersion={toolLaunchersVersion}
         onToolLauncherSelect={(launcher, options) => dispatchLauncher(launcher, options)}
-        sendAccessory={(inputAdapter) => <ComposerDictationButton inputAdapter={inputAdapter} />}
+        sendAccessory={(inputAdapter) => (
+          <>
+            <ComposerDictationButton inputAdapter={inputAdapter} />
+            {generating && !sendDisabled ? (
+              <Tooltip content={t('chat.input.pause')} placement="top" asChild>
+                <button
+                  data-ui="paintings.composer.action.pause"
+                  type="button"
+                  className="text-error flex size-7.5 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+                  aria-label={t('chat.input.pause')}
+                  onClick={onCancel}>
+                  <CirclePause size={20} />
+                </button>
+              </Tooltip>
+            ) : null}
+          </>
+        )}
         renderLeftControls={(inputAdapter, unifiedPanelControl) => (
           <ComposerToolbarControls
             inputAdapter={inputAdapter}

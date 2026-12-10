@@ -4492,4 +4492,115 @@ describe('AiService.listModels', () => {
     await expect(p1).rejects.toThrow('aborted')
     await expect(p2).rejects.toThrow('aborted')
   })
+
+  describe('runImageRequest client-side concurrent fan-out', () => {
+    const makeImageResponse = (index: number) => ({
+      files: [
+        {
+          id: `file-${index}`,
+          name: `img-${index}.png`,
+          origin_name: `img-${index}.png`,
+          path: `/mock/img-${index}.png`,
+          size: 128,
+          ext: '.png',
+          type: 'image',
+          created_at: new Date().toISOString(),
+          count: 1
+        }
+      ] as never
+    })
+
+    it('fans out numImages > 1 into concurrent n=1 generateImage calls and increments numeric seed', async () => {
+      const service = createService()
+      const calls: Array<{ numImages?: unknown; seed?: unknown }> = []
+      let active = 0
+      let maxConcurrent = 0
+
+      vi.spyOn(service, 'generateImage').mockImplementation(async (req) => {
+        active += 1
+        maxConcurrent = Math.max(maxConcurrent, active)
+        const idx = calls.length
+        calls.push({ numImages: req.paramValues?.numImages, seed: req.paramValues?.seed })
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        active -= 1
+        return makeImageResponse(idx)
+      })
+
+      const result = await service.runImageRequest('img-req-1', {
+        uniqueModelId: 'openai::gpt-image-2.6-flare',
+        prompt: 'a cat astronaut',
+        cleanupPolicy: 'delete_when_unreferenced',
+        paramValues: { numImages: 6, seed: 100, size: '1024x1024' }
+      })
+
+      expect(calls).toHaveLength(6)
+      expect(maxConcurrent).toBeGreaterThan(1)
+      expect(maxConcurrent).toBeLessThanOrEqual(4)
+      expect(calls.map((c) => c.numImages)).toEqual([1, 1, 1, 1, 1, 1])
+      expect(calls.map((c) => c.seed)).toEqual([100, 101, 102, 103, 104, 105])
+      expect(result.files.map((f) => f.id)).toEqual(['file-0', 'file-1', 'file-2', 'file-3', 'file-4', 'file-5'])
+    })
+
+    it('preserves succeeded images when one sub-request fails in a concurrent batch', async () => {
+      const service = createService()
+      let count = 0
+      vi.spyOn(service, 'generateImage').mockImplementation(async () => {
+        const current = count++
+        if (current === 1) {
+          throw new Error('Transient relay 502')
+        }
+        return makeImageResponse(current)
+      })
+
+      const result = await service.runImageRequest('img-req-partial', {
+        uniqueModelId: 'openai::gpt-image-2.6-flare',
+        prompt: 'cyberpunk street',
+        cleanupPolicy: 'delete_when_unreferenced',
+        paramValues: { numImages: 3 }
+      })
+
+      expect(result.files.map((f) => f.id)).toEqual(['file-0', 'file-2'])
+    })
+
+    it('rethrows the first error when every sub-request in a concurrent batch fails', async () => {
+      const service = createService()
+      vi.spyOn(service, 'generateImage').mockRejectedValue(new Error('Invalid API key'))
+
+      await expect(
+        service.runImageRequest('img-req-all-fail', {
+          uniqueModelId: 'openai::gpt-image-2.6-flare',
+          prompt: 'cyberpunk street',
+          cleanupPolicy: 'delete_when_unreferenced',
+          paramValues: { numImages: 3 }
+        })
+      ).rejects.toThrow('Invalid API key')
+    })
+
+    it('propagates abortRequest AbortSignal to all concurrent sub-requests', async () => {
+      const service = createService()
+      const signals: AbortSignal[] = []
+      vi.spyOn(service, 'generateImage').mockImplementation(
+        (req) =>
+          new Promise((_resolve, reject) => {
+            const signal = req.requestOptions?.signal
+            if (signal) {
+              signals.push(signal)
+              signal.addEventListener('abort', () => reject(new Error('Request aborted')), { once: true })
+            }
+          })
+      )
+
+      const pending = service.runImageRequest('img-req-cancel', {
+        uniqueModelId: 'openai::gpt-image-2.6-flare',
+        prompt: 'a cat',
+        cleanupPolicy: 'delete_when_unreferenced',
+        paramValues: { numImages: 3 }
+      })
+
+      await vi.waitFor(() => expect(signals).toHaveLength(3))
+      service.abortRequest('img-req-cancel')
+      expect(signals.every((s) => s.aborted)).toBe(true)
+      await expect(pending).rejects.toThrow('Image generation aborted')
+    })
+  })
 })

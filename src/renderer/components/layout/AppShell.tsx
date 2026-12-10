@@ -116,9 +116,8 @@ const AppShellContent = () => {
   )
 
   const handleOpenGlobalSearch = useCallback(() => {
-    if (isSettingsTabActive) return
-    void GlobalSearchPopup.show()
-  }, [isSettingsTabActive])
+    // Global search across hidden modules is disabled in the streamlined Lite edition.
+  }, [])
 
   // Pinned tabs join the same flat cycle, matching Chrome / VS Code Ctrl+Tab.
   const cycleTab = useCallback(

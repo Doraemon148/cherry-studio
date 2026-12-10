@@ -88,14 +88,10 @@ describe('ShellTabBarActions', () => {
     render(<ShellTabBarActions />)
     expect(screen.queryByRole('button', { name: 'Notification center' })).not.toBeInTheDocument()
   })
-  it('opens global search from the action area', async () => {
-    const user = userEvent.setup()
-
+  it('hides global search from the action area in the Lite edition', () => {
     render(<ShellTabBarActions />)
 
-    await user.click(screen.getByRole('button', { name: 'Open global search' }))
-
-    expect(mocks.showSearchPopup).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Open global search' })).not.toBeInTheDocument()
   })
 
   it('shows a ready update and opens its dialog directly', async () => {

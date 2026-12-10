@@ -1,7 +1,7 @@
 import { MockCherrystudioUI } from '@test-mocks/renderer/CherrystudioUI'
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -206,99 +206,48 @@ describe('LaunchpadPage', () => {
     mocks.reorderMiniAppsByStatus.mockResolvedValue(undefined)
   })
 
-  it('opens the unified gateway from its launchpad tile', async () => {
+  it('renders only Paintings and Files tiles in the Lite edition and hides non-Lite modules', () => {
     render(<LaunchpadPage />)
-    await userEvent.click(screen.getByRole('button', { name: 'Unified Gateway' }))
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/api-gateway' })
+
+    expect(screen.getByRole('button', { name: 'Paintings' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Files' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chat' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agent' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Translate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Knowledge' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Marketplace' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Unified Gateway' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Usage' })).not.toBeInTheDocument()
   })
 
-  it('opens the usage page from its launchpad tile', async () => {
-    render(<LaunchpadPage />)
-    await userEvent.click(screen.getByRole('button', { name: 'Usage' }))
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/usage' })
-  })
-
-  it('opens the marketplace from its launchpad tile', async () => {
-    render(<LaunchpadPage />)
-    await userEvent.click(screen.getByRole('button', { name: 'Marketplace' }))
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/marketplace' })
-  })
-
-  it('orders app tiles by the configured launchpad order', () => {
-    // Launchpad app order is independent of the sidebar favorites order.
-    mocks.appOrder = ['translate', 'assistants', 'agents']
-    mocks.sidebarFavorites = [appFavorite('assistants')]
+  it('navigates Paintings and Files inside the current launchpad tab', async () => {
+    const user = userEvent.setup()
 
     render(<LaunchpadPage />)
 
-    const appLabels = screen
-      .getAllByRole('button')
-      .map((button) => button.textContent)
-      .filter((label): label is string =>
-        [
-          'Translate',
-          'Chat',
-          'Agent',
-          'Scheduled Tasks',
-          'Paintings',
-          'Library',
-          'Mini Apps',
-          'Knowledge',
-          'Files',
-          'Code',
-          'Notes',
-          'OpenClaw'
-        ].includes(label ?? '')
-      )
+    await user.click(screen.getByRole('button', { name: 'Paintings' }))
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/paintings/zhipu' })
 
-    expect(appLabels.slice(0, 3)).toEqual(['Translate', 'Chat', 'Agent'])
+    await user.click(screen.getByRole('button', { name: 'Files' }))
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/files' })
   })
 
-  it('sorts every app tile and persists to the launchpad app order, not the sidebar favorites', () => {
-    mocks.appOrder = ['translate', 'assistants', 'agents']
+  it('orders allowed app tiles by the configured launchpad order and persists reorders', () => {
+    mocks.appOrder = ['files', 'paintings']
+    mocks.sidebarFavorites = [appFavorite('paintings')]
 
     render(<LaunchpadPage />)
 
     const systemSortable = mocks.sortableCalls.find((call) => call.itemKey === 'id')
-
-    // Every renderable app is in a single sortable (stored order first, canonical rest).
-    expect(systemSortable.items.map((item: { id: string }) => item.id).slice(0, 3)).toEqual([
-      'translate',
-      'assistants',
-      'agents'
-    ])
+    expect(systemSortable.items.map((item: { id: string }) => item.id)).toEqual(['files', 'paintings'])
 
     act(() => {
-      systemSortable.onSortEnd({ oldIndex: 0, newIndex: 2 })
+      systemSortable.onSortEnd({ oldIndex: 0, newIndex: 1 })
     })
 
     const [persisted] = mocks.setAppOrder.mock.calls.at(-1) as unknown as [SidebarAppId[]]
-    expect(persisted.slice(0, 3)).toEqual(['assistants', 'agents', 'translate'])
-    expect(persisted).toHaveLength(systemSortable.items.length)
+    expect(persisted).toEqual(['paintings', 'files'])
     expect(mocks.setSidebarFavorites).not.toHaveBeenCalled()
-  })
-
-  it('opens Agent Services settings from CodeMate without replacing the launchpad tab', async () => {
-    const user = userEvent.setup()
-    render(<LaunchpadPage />)
-
-    await user.click(screen.getByRole('button', { name: 'Code' }))
-
-    expect(mocks.openSettingsTab).toHaveBeenCalledExactlyOnceWith('/settings/local-agents')
-    expect(mocks.navigate).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    { label: 'Knowledge', path: '/app/knowledge' },
-    { label: 'Scheduled Tasks', path: '/app/scheduled-tasks' }
-  ])('navigates $label inside the current launchpad tab', async ({ label, path }) => {
-    const user = userEvent.setup()
-
-    render(<LaunchpadPage />)
-
-    await user.click(screen.getByRole('button', { name: label }))
-
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: path })
   })
 
   it('suppresses only the dragged launchpad item click', () => {
@@ -306,234 +255,47 @@ describe('LaunchpadPage', () => {
 
     const systemSortable = mocks.sortableCalls.find((call) => call.itemKey === 'id')
     act(() => {
-      systemSortable.onDragStart({ activeId: 'knowledge' })
+      systemSortable.onDragStart({ activeId: 'files' })
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Knowledge' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Paintings' }))
 
     expect(mocks.navigate).toHaveBeenCalledTimes(1)
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/chat' })
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/paintings/zhipu' })
   })
 
-  it('opens chat and agent apps fresh in the current tab', async () => {
-    const user = userEvent.setup()
-
-    render(<LaunchpadPage />)
-
-    await user.click(screen.getByRole('button', { name: 'Chat' }))
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
-
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/chat' })
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/agents' })
-  })
-
-  it('opens the mini apps list from its section heading', async () => {
-    const user = userEvent.setup()
-    mocks.pinnedMiniApps = [createMiniApp('calculator')]
-
-    render(<LaunchpadPage />)
-
-    const heading = screen.getByRole('heading', { name: 'Mini Apps' })
-    await user.click(within(heading).getByRole('button', { name: 'Mini Apps' }))
-
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/mini-app' })
-  })
-
-  it('navigates concrete mini apps inside the current launchpad tab', async () => {
-    const user = userEvent.setup()
-    mocks.pinnedMiniApps = [createMiniApp('calculator')]
-
-    render(<LaunchpadPage />)
-
-    await user.click(screen.getByRole('button', { name: 'Calculator' }))
-
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/app/mini-app/calculator' })
-  })
-
-  it('sorts every pinned mini app by order key and persists to order keys, not favorites', () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    const docs = createMiniApp('docs', { orderKey: 'b' })
-    // Order-key order is 'a' < 'b', regardless of the array order passed in.
-    mocks.pinnedMiniApps = [docs, calculator]
-    mocks.sidebarFavorites = [appFavorite('assistants')]
-
-    render(<LaunchpadPage />)
-
-    const miniAppSortable = mocks.sortableCalls.find((call) => call.itemKey === 'appId')
-
-    expect(miniAppSortable.items.map((app: { appId: string }) => app.appId)).toEqual(['calculator', 'docs'])
-
-    act(() => {
-      miniAppSortable.onSortEnd({ oldIndex: 0, newIndex: 1 })
-    })
-
-    // The launchpad persists mini app order to the shared order key (independent of
-    // the sidebar favorites), never writing `ui.sidebar_shortcut`.
-    expect(mocks.reorderMiniAppsByStatus).toHaveBeenCalledWith('pinned', [
-      expect.objectContaining({ appId: 'docs' }),
-      expect.objectContaining({ appId: 'calculator' })
-    ])
-    expect(mocks.setSidebarFavorites).not.toHaveBeenCalled()
-  })
-
-  it('reports a mini app reorder persistence failure', async () => {
-    mocks.pinnedMiniApps = [createMiniApp('calculator', { orderKey: 'a' }), createMiniApp('docs', { orderKey: 'b' })]
-    mocks.reorderMiniAppsByStatus.mockRejectedValueOnce(new Error('write failed'))
-
-    render(<LaunchpadPage />)
-
-    act(() => {
-      const miniAppSortable = mocks.sortableCalls.find((call) => call.itemKey === 'appId')
-      miniAppSortable.onSortEnd({ oldIndex: 0, newIndex: 1 })
-    })
-
-    await waitFor(() => {
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to reorder mini apps')
-    })
-  })
-
-  it('holds the dropped mini app order optimistically before the data refetches', () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    const docs = createMiniApp('docs', { orderKey: 'b' })
-    mocks.pinnedMiniApps = [calculator, docs]
-
-    render(<LaunchpadPage />)
-
-    act(() => {
-      const miniAppSortable = mocks.sortableCalls.find((call) => call.itemKey === 'appId')
-      miniAppSortable.onSortEnd({ oldIndex: 0, newIndex: 1 })
-    })
-
-    // Upstream `pinned` has NOT changed (no refetch yet); the sortable still shows
-    // the dropped order from local optimistic state, so the tile never snaps back.
-    const latestMiniAppSortable = mocks.sortableCalls.filter((call) => call.itemKey === 'appId').at(-1)
-    expect(latestMiniAppSortable.items.map((app: { appId: string }) => app.appId)).toEqual(['docs', 'calculator'])
-  })
-
-  it('replaces the optimistic mini app order when the refreshed pinned set changes', async () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    const docs = createMiniApp('docs', { orderKey: 'b' })
-    const weather = createMiniApp('weather', { orderKey: 'c' })
-    mocks.pinnedMiniApps = [calculator, docs]
-
-    const { rerender } = render(<LaunchpadPage />)
-
-    act(() => {
-      const miniAppSortable = mocks.sortableCalls.find((call) => call.itemKey === 'appId')
-      miniAppSortable.onSortEnd({ oldIndex: 0, newIndex: 1 })
-    })
-
-    mocks.pinnedMiniApps = [docs, weather]
-    rerender(<LaunchpadPage />)
-
-    await waitFor(() => {
-      const latestMiniAppSortable = mocks.sortableCalls.filter((call) => call.itemKey === 'appId').at(-1)
-      expect(latestMiniAppSortable.items.map((app: { appId: string }) => app.appId)).toEqual(['docs', 'weather'])
-    })
-    expect(screen.queryByRole('button', { name: 'Calculator' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Weather' })).toBeInTheDocument()
-  })
-
-  it('adopts fresh mini app objects when the order is unchanged', async () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    mocks.pinnedMiniApps = [calculator]
-
-    const { rerender } = render(<LaunchpadPage />)
-
-    expect(screen.getByRole('button', { name: 'Calculator' })).toBeInTheDocument()
-
-    mocks.pinnedMiniApps = [{ ...calculator, name: 'Calculator Pro' }]
-    rerender(<LaunchpadPage />)
-
-    expect(await screen.findByRole('button', { name: 'Calculator Pro' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Calculator' })).not.toBeInTheDocument()
-  })
-
-  it('makes every pinned mini app sortable regardless of sidebar favorites', () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    const docs = createMiniApp('docs', { orderKey: 'b' })
-    // Only calculator is pinned to the sidebar; docs is launchpad-pinned only —
-    // both are still sortable in the launchpad.
-    mocks.pinnedMiniApps = [calculator, docs]
-    mocks.sidebarFavorites = [appFavorite('assistants'), miniAppFavorite('calculator')]
-
-    render(<LaunchpadPage />)
-
-    const miniAppSortable = mocks.sortableCalls.find((call) => call.itemKey === 'appId')
-
-    expect(miniAppSortable.items.map((app: { appId: string }) => app.appId)).toEqual(['calculator', 'docs'])
-    expect(screen.getByRole('button', { name: 'Calculator' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Docs' })).toBeInTheDocument()
-  })
-
-  it('shows only launchpad-pinned mini apps, excluding opened-but-unpinned ones', () => {
+  it('keeps the mini apps section hidden even when pinned mini apps exist in storage', () => {
     const calculator = createMiniApp('calculator', { orderKey: 'a' })
     const scratch = createMiniApp('scratch', { orderKey: 'b', status: 'enabled' })
     mocks.pinnedMiniApps = [calculator]
-    // scratch is opened (e.g. via the sidebar) but not added to the launchpad —
-    // launchpad membership must stay independent of what is merely opened.
     mocks.openedMiniApps = [calculator, scratch]
+    mocks.sidebarFavorites = [miniAppFavorite('calculator')]
 
     render(<LaunchpadPage />)
 
-    // Launchpad membership is driven by pinned status, not by what is merely opened.
-    expect(screen.getByRole('button', { name: 'Calculator' })).toBeInTheDocument()
+    expect(within(document.body).queryByRole('heading', { name: 'Mini Apps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Calculator' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Scratch' })).not.toBeInTheDocument()
   })
 
-  it('keeps a lone pinned mini app in the first Apps column instead of centering it across the row', () => {
-    const calculator = createMiniApp('calculator', { orderKey: 'a' })
-    mocks.pinnedMiniApps = [calculator]
-    mocks.openedMiniApps = [calculator]
-
-    render(<LaunchpadPage />)
-
-    // jsdom does no layout, so assert the track rule: `auto-fit` collapses empty tracks and lets a single
-    // tile's 1fr track span the whole row, while `auto-fill` keeps the Apps columns.
-    const miniAppGrid = screen.getByRole('button', { name: 'Calculator' }).closest('[class*="grid-cols-"]')
-    expect(miniAppGrid).not.toBeNull()
-    expect(miniAppGrid?.className).toContain('repeat(auto-fill,')
-    expect(miniAppGrid?.className).not.toContain('auto-fit')
-  })
-
-  it('hides the mini apps section when only opened-but-unpinned apps exist', () => {
-    const scratch = createMiniApp('scratch', { orderKey: 'b', status: 'enabled' })
-    mocks.pinnedMiniApps = []
-    mocks.openedMiniApps = [scratch]
-
-    render(<LaunchpadPage />)
-
-    expect(screen.queryByRole('heading', { name: 'Mini Apps' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Scratch' })).not.toBeInTheDocument()
-  })
-
-  it('adds an app icon to the sidebar from the context menu', async () => {
+  it('adds and removes allowed app icons on the sidebar from the context menu', async () => {
     const user = userEvent.setup()
+    mocks.sidebarFavorites = [appFavorite('paintings')]
 
     render(<LaunchpadPage />)
 
-    expect(screen.getByTestId('menu-launchpad.unpin-from-sidebar.assistants')).toHaveTextContent('Remove from Sidebar')
-    expect(screen.getByTestId('menu-launchpad.pin-to-sidebar.knowledge')).toHaveTextContent('Add to Sidebar')
+    expect(screen.getByTestId('menu-launchpad.unpin-from-sidebar.paintings')).toHaveTextContent('Remove from Sidebar')
+    expect(screen.getByTestId('menu-launchpad.pin-to-sidebar.files')).toHaveTextContent('Add to Sidebar')
 
-    await user.click(screen.getByTestId('menu-launchpad.pin-to-sidebar.knowledge'))
+    await user.click(screen.getByTestId('menu-launchpad.pin-to-sidebar.files'))
 
     expect(mocks.setSidebarFavorites).toHaveBeenCalledWith([
-      appFavorite('assistants'),
-      { ...appFavorite('knowledge'), fallbackLabel: 'Knowledge' }
+      appFavorite('paintings'),
+      { ...appFavorite('files'), fallbackLabel: 'Files' }
     ])
-  })
 
-  it('removes the final sidebar app icon from the context menu', async () => {
-    const user = userEvent.setup()
-    mocks.sidebarFavorites = [appFavorite('knowledge')]
-
-    render(<LaunchpadPage />)
-
-    expect(screen.getByTestId('menu-launchpad.unpin-from-sidebar.knowledge')).toHaveTextContent('Remove from Sidebar')
-
-    await user.click(screen.getByTestId('menu-launchpad.unpin-from-sidebar.knowledge'))
-
+    await user.click(screen.getByTestId('menu-launchpad.unpin-from-sidebar.paintings'))
     expect(mocks.setSidebarFavorites).toHaveBeenCalledWith([])
   })
 })

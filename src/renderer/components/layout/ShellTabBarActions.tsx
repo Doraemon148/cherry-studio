@@ -1,11 +1,10 @@
-import { CircleArrowUp, Search, Settings } from 'lucide-react'
+import { CircleArrowUp, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Tooltip } from '@cherrystudio/ui'
 import { usePersistCache } from '@data/hooks/useCache'
 import { loggerService } from '@logger'
 import { CommandTooltip } from '@renderer/components/command'
-import GlobalSearchPopup, { preloadGlobalSearchPanel } from '@renderer/components/GlobalSearch/GlobalSearchPopup'
 import { getSidebarLayout } from '@renderer/components/Sidebar'
 import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
@@ -54,27 +53,9 @@ export function ShellTabBarActions() {
   const [sidebarWidth] = usePersistCache('ui.sidebar.width')
   const sidebarLayout = getSidebarLayout(sidebarWidth)
 
-  const handleSearchClick = () => {
-    void GlobalSearchPopup.show()
-  }
-
   return (
     <div className="flex h-full shrink-0 items-stretch">
       <div className="flex items-center gap-1 pr-2 [-webkit-app-region:no-drag]">
-        {sidebarLayout !== 'full' ? <AppUpdateButton /> : null}
-        <CommandTooltip command="app.search" label={t('globalSearch.open')} placement="bottom" delay={800}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={t('globalSearch.open')}
-            onClick={handleSearchClick}
-            onPointerEnter={preloadGlobalSearchPanel}
-            onFocus={preloadGlobalSearchPanel}
-            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-            <Search size={16} strokeWidth={1.8} />
-          </Button>
-        </CommandTooltip>
         {sidebarLayout === 'hidden' && (
           <CommandTooltip command="app.settings.open" label={t('settings.title')} placement="bottom" delay={800}>
             <Button

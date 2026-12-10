@@ -17,6 +17,8 @@ interface PaintingStripProps {
   selectedPaintingId?: string
   /** Id of the painting with an in-flight generation, or undefined when idle. */
   runningPaintingId?: string
+  /** Set of all concurrently running painting ids. */
+  runningPaintingIds?: ReadonlySet<string>
   items: PaintingStripEntry[]
   hasMore: boolean
   loadMore: () => void
@@ -89,6 +91,7 @@ const PaintingStripItem: FC<{
 const PaintingStrip: FC<PaintingStripProps> = ({
   selectedPaintingId,
   runningPaintingId,
+  runningPaintingIds,
   items,
   hasMore,
   loadMore,
@@ -134,7 +137,7 @@ const PaintingStrip: FC<PaintingStripProps> = ({
             key={painting.id}
             painting={painting}
             selected={painting.id === selectedPaintingId}
-            loading={painting.id === runningPaintingId}
+            loading={Boolean(runningPaintingIds?.has(painting.id) || painting.id === runningPaintingId)}
             onDelete={(painting) => void onDeletePainting(painting)}
             onSelect={onSelectPainting}
             selectLabel={t('paintings.button.select.image')}

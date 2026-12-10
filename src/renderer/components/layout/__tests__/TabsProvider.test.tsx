@@ -111,7 +111,8 @@ vi.mock('@renderer/utils/routeTitle', async () => {
     '/app/agents': { en: 'Agent', zh: '代理' },
     '/app/chat': { en: 'Chat', zh: '聊天' },
     '/app/files': { en: 'Files', zh: '文件' },
-    '/app/launchpad': { en: 'Launchpad', zh: '启动台' }
+    '/app/launchpad': { en: 'Launchpad', zh: '启动台' },
+    '/app/paintings': { en: 'Paintings', zh: '绘画' }
   }
   return {
     ...actual,
@@ -830,15 +831,15 @@ describe('TabsProvider', () => {
     expect(next.find((tab) => tab.id === 'files')?.isDormant).toBe(false)
   })
 
-  it('opens launchpad when closing the only tab', async () => {
+  it('opens paintings when closing the only tab', async () => {
     render(
       <TabsProvider initialDefaultTab={HOME_TAB} includePinnedTabs={false}>
         <CloseTabOnMount tabId="home" />
       </TabsProvider>
     )
 
-    await waitFor(() => expect(screen.getByTestId('tab-urls')).toHaveTextContent('/app/launchpad'))
-    expect(screen.getByTestId('tab-titles')).toHaveTextContent('Launchpad')
+    await waitFor(() => expect(screen.getByTestId('tab-urls')).toHaveTextContent('/app/paintings'))
+    expect(screen.getByTestId('tab-titles')).toHaveTextContent('Paintings')
     expect(screen.getByTestId('active-tab-id')).not.toHaveTextContent('home')
   })
 

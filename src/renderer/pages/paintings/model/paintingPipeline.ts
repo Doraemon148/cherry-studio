@@ -6,6 +6,7 @@ import type { ImageGenerationMode, ImageGenerationSupport } from '@shared/data/t
 import { FILE_TYPE } from '@shared/types/file'
 import { getFileTypeByExt } from '@shared/utils/file'
 
+import { withConcurrentBatchSupport } from '../utils/concurrentBatchSupport'
 import { tabToImageGenerationMode } from '../utils/paintingProviderMode'
 import { canonicalGenerate } from './canonicalGenerate'
 import type { GenerateInput } from './types/generateInput'
@@ -86,10 +87,11 @@ export async function paintingGenerate(input: GenerateInput): Promise<FileMetada
     }
   }
 
+  const widenedSupport = withConcurrentBatchSupport(support)
   const options = {
     ...(requirePrompt !== undefined && { requirePrompt }),
-    ...(support !== undefined && { support }),
+    support: widenedSupport,
     ...(effectiveMode !== undefined && { mode: effectiveMode })
   }
-  return canonicalGenerate(input, Object.keys(options).length > 0 ? options : undefined)
+  return canonicalGenerate(input, options)
 }

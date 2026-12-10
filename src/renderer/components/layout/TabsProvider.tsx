@@ -29,7 +29,7 @@ const logger = loggerService.withContext('TabsProvider')
 const DEFAULT_TAB: Tab = {
   id: 'home',
   type: 'route',
-  url: '/app/chat',
+  url: '/app/paintings',
   title: '',
   lastAccessTime: Date.now(),
   isDormant: false
@@ -39,8 +39,8 @@ function createLaunchpadFallbackTab(): Tab {
   return {
     id: uuid(),
     type: 'route',
-    url: '/app/launchpad',
-    title: getDefaultRouteTitle('/app/launchpad'),
+    url: '/app/paintings',
+    title: getDefaultRouteTitle('/app/paintings'),
     lastAccessTime: Date.now(),
     isDormant: false
   }

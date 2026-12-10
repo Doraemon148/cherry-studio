@@ -1,4 +1,5 @@
 import { RotateCcw } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -19,6 +20,74 @@ import { booleanOr, controlValue, finiteParamNumberOr, stringOr } from './fieldV
 import { resolveOptions, resolveOptionValue } from './resolveOptions'
 
 export type { BaseConfigItem, OptionItem } from '../form/baseConfigItem'
+
+function normalizeSliderDraftValue(raw: number, min: number, max: number, step?: number): number {
+  const truncated = step !== undefined && Number.isInteger(step) ? Math.trunc(raw) : raw
+  return Math.min(max, Math.max(min, truncated))
+}
+
+function SliderFieldControl({
+  ariaLabel,
+  fieldKey,
+  min,
+  max,
+  step,
+  numericValue,
+  onChange
+}: {
+  ariaLabel: string
+  fieldKey: string
+  min: number
+  max: number
+  step?: number
+  numericValue: number
+  onChange: (updates: Record<string, unknown>) => void
+}) {
+  const pendingDraftRef = useRef<number | null>(null)
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+
+  useEffect(() => {
+    return () => {
+      const pending = pendingDraftRef.current
+      if (pending === null || !Number.isFinite(pending)) return
+      pendingDraftRef.current = null
+      onChangeRef.current({ [fieldKey]: normalizeSliderDraftValue(pending, min, max, step) })
+    }
+  }, [fieldKey, max, min, step])
+
+  return (
+    <div className="flex items-center gap-3">
+      <Slider
+        className="flex-1"
+        min={min}
+        max={max}
+        step={step ?? 1}
+        value={[numericValue]}
+        onValueChange={(values) => {
+          pendingDraftRef.current = null
+          onChange({ [fieldKey]: values[0] })
+        }}
+      />
+      <InputNumber
+        aria-label={ariaLabel}
+        className="w-20"
+        min={min}
+        max={max}
+        step={step}
+        value={numericValue}
+        onValueChange={(value) => {
+          pendingDraftRef.current = value
+        }}
+        onBlur={(value) => {
+          pendingDraftRef.current = null
+          if (value === null) return
+          onChange({ [fieldKey]: value })
+        }}
+      />
+    </div>
+  )
+}
 
 export interface PaintingFieldRendererProps {
   item: BaseConfigItem
@@ -121,32 +190,15 @@ export function PaintingFieldRenderer({ item, painting, onChange, onGenerateRand
         return <Input className="w-20" type="number" value={numericValue} readOnly disabled />
       }
       return (
-        <div className="flex items-center gap-3">
-          <Slider
-            className="flex-1"
-            min={min}
-            max={max}
-            step={item.step ?? 1}
-            value={[numericValue]}
-            onValueChange={(values) => onChange({ [fieldKey]: values[0] })}
-          />
-          <InputNumber
-            aria-label={item.title ? t(item.title) : fieldKey}
-            className="w-20"
-            min={min}
-            max={max}
-            step={item.step}
-            value={numericValue}
-            // Written on settle only: the slider reads the same `painting[key]`,
-            // so writing per keystroke would feed it half-typed, out-of-range
-            // values. Null is the transient empty state (clearing to retype) —
-            // writing it would drop the field below `min`.
-            onBlur={(value) => {
-              if (value === null) return
-              onChange({ [fieldKey]: value })
-            }}
-          />
-        </div>
+        <SliderFieldControl
+          ariaLabel={item.title ? t(item.title) : fieldKey}
+          fieldKey={fieldKey}
+          min={min}
+          max={max}
+          step={item.step}
+          numericValue={numericValue}
+          onChange={onChange}
+        />
       )
     }
 

@@ -20,15 +20,10 @@ const shortcut = (providerId: string, resourceId: string, activationId?: string)
 }
 
 describe('sidebar shortcut storage transforms', () => {
-  it('inserts a new marketplace after paintings without resetting a saved launchpad order', () => {
+  it('filters launchpad order to Lite allowed apps while preserving saved order between files and paintings', () => {
     const order = getOrderedLaunchpadApps(['files', 'paintings', 'translate', 'agents'])
-    expect(order.slice(0, 5)).toEqual(['files', 'paintings', 'marketplace', 'translate', 'agents'])
-    expect(getOrderedLaunchpadApps(['marketplace', ...order]).slice(0, 4)).toEqual([
-      'marketplace',
-      'files',
-      'paintings',
-      'translate'
-    ])
+    expect(order).toEqual(['files', 'paintings'])
+    expect(getOrderedLaunchpadApps(['marketplace'])).toEqual(['paintings', 'files'])
   })
   it('pins scheduled tasks directly below chat without moving existing shortcuts', () => {
     const chat = shortcut('core.app', 'assistants')
@@ -44,7 +39,10 @@ describe('sidebar shortcut storage transforms', () => {
   it('preserves prototype-named future items without treating them as legacy resource types', () => {
     const future = ['constructor', 'toString', '__proto__'].map((type) => ({ type, id: `future-${type}` }))
     expect(normalizeSidebarShortcutItems(future)).toEqual(future)
-    expect(getVisibleSidebarShortcutItems(future)).toEqual([])
+    expect(getVisibleSidebarShortcutItems(future)).toEqual([
+      shortcut('core.app', 'paintings'),
+      shortcut('core.app', 'files')
+    ])
   })
   it('migrates legacy leaves, deduplicates them, and preserves future top-level items', () => {
     const future = { type: 'group', id: 'future', children: ['x'] }
@@ -106,7 +104,7 @@ describe('sidebar shortcut storage transforms', () => {
     expect(getSidebarShortcutResourceIds(stored, 'core.topic')).toEqual(new Set(['topic-1', 'topic-3']))
   })
 
-  it('uses the first built-in app shortcut as the startup destination', () => {
+  it('uses the first allowed built-in app shortcut as the startup destination', () => {
     const stored = [
       shortcut('core.mini-app', 'mini-1'),
       shortcut('core.app', 'paintings'),
@@ -114,6 +112,7 @@ describe('sidebar shortcut storage transforms', () => {
     ]
 
     expect(getSidebarDefaultLandingUrl(stored, 'openai')).toBe('/app/paintings/openai')
-    expect(getSidebarDefaultLandingUrl([shortcut('core.mini-app', 'mini-1')], 'openai')).toBe('')
+    expect(getSidebarDefaultLandingUrl([shortcut('core.mini-app', 'mini-1')], 'openai')).toBe('/app/paintings/openai')
+    expect(getSidebarDefaultLandingUrl([shortcut('core.app', 'files')], 'openai')).toBe('/app/files')
   })
 })

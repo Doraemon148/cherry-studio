@@ -125,10 +125,7 @@ describe('usePaintingGenerationSubmit', () => {
     await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1))
   })
 
-  it('refuses to submit while a generation is already running for this painting', async () => {
-    // `generating` is data-derived and can be set by a run this component never
-    // started (a resumed generation rehydrates it), so it guards alongside the
-    // action-scoped flag rather than being folded into it.
+  it('allows submitting a new concurrent task while a generation is already running', async () => {
     const materialize = vi.fn().mockResolvedValue({ entries: [], complete: true })
 
     const { result } = renderSubmit(makePainting({ generationStatus: 'running' }))
@@ -136,8 +133,8 @@ describe('usePaintingGenerationSubmit', () => {
       await result.current.submit(materialize)
     })
 
-    expect(materialize).not.toHaveBeenCalled()
-    expect(mockGenerate).not.toHaveBeenCalled()
+    expect(materialize).toHaveBeenCalledTimes(1)
+    expect(mockGenerate).toHaveBeenCalledTimes(1)
   })
 
   it('ends preparation before the provider finishes, independently of the visible record', async () => {

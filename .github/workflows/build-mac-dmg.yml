@@ -1,0 +1,317 @@
+name: Build macOS DMG (Lite Edition)
+
+on:
+  push:
+    branches:
+      - custom-lite
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "macOS architecture to build"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - arm64
+          - x64
+      publish_release:
+        description: "Publish DMG installers to GitHub Releases"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Build JS bundle
+    runs-on: ubuntu-latest
+    outputs:
+      build_version: ${{ steps.version.outputs.build_version }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".node-version"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Locate pnpm store
+        id: store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm cache
+        id: dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pnpm-
+
+      - name: Install dependencies & build workspace packages
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm packages:build
+          pnpm build:agent-runtimes
+          pnpm --filter @cherrystudio/sandbox run build
+
+      - name: Set custom Lite version
+        id: version
+        shell: bash
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BASE_VERSION="$(node -p "require('./package.json').version.split('-')[0]")"
+          BUILD_VERSION="${BASE_VERSION}-lite.${SHORT_SHA}"
+          npm version "$BUILD_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Cherry Studio Lite version $BUILD_VERSION ($GITHUB_SHA)"
+
+      - name: Typecheck source
+        run: pnpm typecheck:node && pnpm typecheck:web
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Restore ui-icons cache
+        id: ui-icons-cache
+        uses: actions/cache@v6
+        with:
+          path: out/ui-icons
+          key: ui-icons-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vite.ui-icons.config.ts', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.node-version', 'patches/**', 'packages/ui/package.json', 'packages/ui/src/components/icons/models/**', 'packages/ui/src/components/icons/providers/**', 'packages/ui/src/components/icons/types.ts') }}
+
+      - name: Build JS bundle
+        run: pnpm run build:release
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+          CHERRY_SKIP_AGENT_RUNTIMES: "true"
+          CHERRY_SKIP_UI_ICONS: ${{ steps.ui-icons-cache.outputs.cache-hit == 'true' && 'true' || 'false' }}
+          SENTRY_SOURCE_MAP_UPLOAD: "false"
+
+      - name: Upload JS bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-js
+          path: |
+            out/
+            release-bundle.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+      - name: Save pnpm dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+  build-mac:
+    name: Build macOS DMG (${{ matrix.arch }})
+    needs: bundle
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ (inputs.arch == 'arm64' && fromJSON('["arm64"]')) || (inputs.arch == 'x64' && fromJSON('["x64"]')) || fromJSON('["arm64", "x64"]') }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".node-version"
+
+      - name: macOS dependencies fix
+        run: brew install python-setuptools
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm cache
+        id: dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-universal-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-universal-pnpm-
+            ${{ runner.os }}-${{ runner.arch }}-pnpm-
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @cherrystudio/agent-behavior... --filter @cherrystudio/agent-runtime-claude-code... --filter @cherrystudio/agent-runtime-pi-durable... --filter @cherrystudio/sandbox... run build
+
+      - name: Set custom Lite version
+        shell: bash
+        run: |
+          npm version "${{ needs.bundle.outputs.build_version }}" --no-git-tag-version --allow-same-version --ignore-scripts
+
+      - name: Clean output directories
+        shell: bash
+        run: |
+          node -e 'for (const directory of ["out", "dist"]) require("node:fs").rmSync(directory, { recursive: true, force: true })'
+
+      - name: Download JS bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-js
+
+      - name: Verify JS bundle
+        run: node scripts/release/js-bundle.js verify
+
+      - name: Locate bundled tool asset cache
+        id: tools
+        shell: bash
+        run: node scripts/release/prepare-tools.js cache-info mac ${{ matrix.arch }} >> "$GITHUB_OUTPUT"
+
+      - name: Restore bundled tool assets
+        id: tool-assets
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.tools.outputs.path }}
+          key: ${{ steps.tools.outputs.key }}
+          restore-keys: ${{ steps.tools.outputs.prefix }}
+
+      - name: Prepare bundled tools
+        run: node scripts/release/prepare-tools.js prepare mac ${{ matrix.arch }}
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+
+      - name: Save bundled tool assets
+        if: steps.tool-assets.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.tools.outputs.path }}
+          key: ${{ steps.tool-assets.outputs.cache-primary-key }}
+
+      - name: Restore Electron build cache
+        id: electron-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.arch }}-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            electron-builder-${{ runner.os }}-${{ runner.arch }}-${{ matrix.arch }}-
+            electron-builder-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Electron native artifacts
+        uses: actions/cache@v6
+        with:
+          path: .cache/electron-native
+          key: electron-native-mac-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
+
+      - name: Package macOS DMG (${{ matrix.arch }})
+        run: |
+          python3 -m pip install --user --break-system-packages setuptools || sudo -H pip install setuptools || true
+          pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+          CHERRY_ELECTRON_NATIVE_CACHE: ${{ github.workspace }}/.cache/electron-native
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
+          CSC_FOR_PULL_REQUEST: "true"
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Upload macOS DMG artifact (${{ matrix.arch }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: cherry-studio-lite-mac-${{ matrix.arch }}
+          path: |
+            dist/*.dmg
+            dist/*.dmg.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Save pnpm dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+      - name: Save Electron build cache
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: ${{ steps.electron-cache.outputs.cache-primary-key }}
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [bundle, build-mac]
+    if: inputs.publish_release != false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built DMG artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cherry-studio-lite-mac-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.bundle.outputs.build_version }}
+          SHORT_SHA: ${{ needs.bundle.outputs.short_sha }}
+        run: |
+          TAG="v${VERSION}"
+          NOTES=$(cat <<'EOF'
+          ## Cherry Studio 精简并发版 (macOS DMG)
+
+          ### 定制优化内容
+          - **界面精简**：仅保留 **AI 绘画**、**文件/图片库** 与 **设置**，默认启动直达 AI 绘画，并关闭官方后台自动检查更新。
+          - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
+          - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
+          - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
+
+          ### macOS 首次打开说明（未购买 Apple 开发者证书签名）
+          - **Apple Silicon (M1/M2/M3/M4)** 请下载 `*-arm64.dmg`；**Intel Mac** 请下载 `*-x64.dmg`。
+          - 拖入 `Applications`（应用程序）后，如遇 macOS 提示“已损坏，无法打开”，请在终端执行一次：
+            ```bash
+            sudo xattr -rd com.apple.quarantine "/Applications/Cherry Studio.app"
+            ```
+          EOF
+          )
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/*.dmg --clobber --repo "$REPO"
+          else
+            gh release create "$TAG" release-assets/*.dmg \
+              --repo "$REPO" \
+              --target "$GITHUB_SHA" \
+              --title "Cherry Studio Lite v${VERSION}" \
+              --notes "$NOTES" \
+              --prerelease
+          fi

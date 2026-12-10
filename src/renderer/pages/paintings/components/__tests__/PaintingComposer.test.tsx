@@ -223,18 +223,24 @@ describe('PaintingComposer params entry point', () => {
     mockUseImageGenerationSupport.mockReturnValue(undefined)
   })
 
-  it('stays reachable for a fieldless model whose transport applies the timeout', () => {
+  it('stays reachable with default batch count for a fieldless model whose transport applies the timeout', () => {
     renderComposer({
       painting: makePainting({ providerId: 'modelscope', model: 'AI-ModelScope/stable-diffusion-xl-base-1.0' })
     })
 
-    expect(screen.getByLabelText('common.settings')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /common\.settings/ })).toBeInTheDocument()
   })
 
-  it('stays hidden for a fieldless model whose transport ignores the timeout', () => {
+  it('exposes universal numImages batch control even for a fieldless model without registry support', () => {
     renderComposer({ painting: makePainting({ providerId: 'dmxapi', model: 'doubao-seedream-5.0-lite' }) })
 
-    expect(screen.queryByLabelText('common.settings')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /common\.settings/ })).toHaveTextContent('1')
+  })
+
+  it('stays hidden when no model is selected and transport ignores timeout', () => {
+    renderComposer({ painting: makePainting({ providerId: 'dmxapi', model: '' }) })
+
+    expect(screen.queryByRole('button', { name: /common\.settings/ })).not.toBeInTheDocument()
   })
 })
 
@@ -346,32 +352,24 @@ describe('PaintingComposer', () => {
     expect(screen.getByLabelText('send')).toBeDisabled()
   })
 
-  it('disables send while generating', () => {
+  it('keeps send enabled while generating so concurrent tasks can be submitted', () => {
     renderComposer({ generating: true, painting: makePainting({ prompt: 'a cat' }) })
-    expect(screen.getByLabelText('send')).toBeDisabled()
+    expect(screen.getByLabelText('send')).toBeEnabled()
   })
 
   it('disables send while a request is in flight without showing the generation spinner', () => {
-    // `submitting` and `generating` disable the button alike, but only `generating`
-    // means the model is actually working — the pre-request window (guard +
-    // materialize) must not render as generation in progress.
-    //
-    // Note this asserts the *disabled* affordance only. Refusing a re-entrant send
-    // is the request owner's job (`usePaintingGenerationSubmit` holds the ref that
-    // blocks a second call in the same tick, covered by its own test); the composer
-    // deliberately keeps no send state to guard with.
     renderComposer({ submitting: true, painting: makePainting({ prompt: 'a cat' }) })
 
     expect(screen.getByLabelText('send')).toBeDisabled()
     expect(captured.surfaceProps?.isLoading).toBe(false)
   })
 
-  it('does not render the image params button when imageGeneration support is missing', () => {
+  it('renders the image params button with default batch count even when registry imageGeneration support is missing', () => {
     mockUseImageGenerationSupport.mockReturnValue(undefined)
 
     renderComposer({ painting: makePainting({ providerId: 'openrouter', model: 'gpt-5-image' }) })
 
-    expect(screen.queryByRole('button', { name: /common\.settings/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /common\.settings/ })).toHaveTextContent('1')
   })
 
   it('renders the image params button when imageGeneration support produces fields', () => {

@@ -23,16 +23,19 @@ import { ThemeProvider } from '@renderer/components/ThemeProvider'
 import ToastHost from '@renderer/components/ToastHost'
 import { VoicePlaybackHost } from '@renderer/components/VoicePlaybackHost'
 import { WindowFatalFallback } from '@renderer/components/WindowFatalFallback'
-import { useMainWindowNavigation } from '@renderer/hooks/tab'
+import { useMainWindowNavigation, useTabs } from '@renderer/hooks/tab'
 import { useAutoReadPreferenceSync } from '@renderer/hooks/useAutoReadPreferenceSync'
 import { useIsPrivacyUpdateRequired } from '@renderer/hooks/useIsPrivacyUpdateRequired'
 import { useStorageMonitorNotification } from '@renderer/hooks/useStorageMonitorNotification'
 import { useWindowRuntime } from '@renderer/hooks/useWindowRuntime'
 import { ipcApi } from '@renderer/ipc'
 import { registerImageModeChooser } from '@renderer/services/imageExportModeChooser'
+import { parseAppRouteUrl } from '@renderer/utils/appRouteUrl'
+import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
 import { getSidebarDefaultLandingUrl } from '@renderer/utils/sidebar'
 import { WindowFileEditRecovery } from '@renderer/windows/WindowFileEditRecovery'
 import type { Tab } from '@shared/data/cache/cacheValueTypes'
+import { isSettingsPath } from '@shared/data/types/settingsPath'
 
 import { useAppUpdateHandler } from './hooks/useAppUpdateHandler'
 import { useAutoBackupEvents } from './hooks/useAutoBackupEvents'
@@ -114,6 +117,43 @@ function MainWindowRuntime(): null {
   return null
 }
 
+const LITE_ALLOWED_TAB_PREFIXES = [
+  '/app/paintings',
+  '/app/files',
+  '/app/file-preview',
+  '/app/launchpad',
+  '/app/release-notes'
+] as const
+
+function isLiteAllowedTabUrl(url: string): boolean {
+  if (isSettingsPath(url)) return true
+  const pathname = parseAppRouteUrl(url)?.pathname ?? url
+  return LITE_ALLOWED_TAB_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+}
+
+function LiteTabSanitizer(): null {
+  const { tabs, closeTab, updateTab } = useTabs()
+
+  useEffect(() => {
+    for (const tab of tabs) {
+      if (tab.type === 'webview') {
+        closeTab(tab.id)
+        continue
+      }
+      if (!isLiteAllowedTabUrl(tab.url)) {
+        updateTab(tab.id, {
+          url: '/app/paintings',
+          title: getDefaultRouteTitle('/app/paintings'),
+          icon: undefined,
+          metadata: undefined
+        })
+      }
+    }
+  }, [closeTab, tabs, updateTab])
+
+  return null
+}
+
 export function MainWindowContent(): React.ReactElement {
   const [providerSetupStatus] = usePreference('app.onboarding.provider_setup.status')
   const [sidebarShortcuts] = usePreference('ui.sidebar_shortcut')
@@ -127,7 +167,7 @@ export function MainWindowContent(): React.ReactElement {
     () => ({
       id: 'home',
       type: 'route',
-      url: getSidebarDefaultLandingUrl(sidebarShortcuts, defaultPaintingProvider) || '/app/launchpad',
+      url: getSidebarDefaultLandingUrl(sidebarShortcuts, defaultPaintingProvider) || '/app/paintings',
       title: '',
       lastAccessTime: Date.now(),
       isDormant: false
@@ -150,6 +190,7 @@ export function MainWindowContent(): React.ReactElement {
               <MainContentReady />
             </>
           )}
+          <LiteTabSanitizer />
           <MainWindowRuntime />
           <ConversationNotificationRuntime />
           <McpInteractionHost />

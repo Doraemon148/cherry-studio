@@ -278,9 +278,8 @@ export function normalizeSidebarShortcutItems(values: readonly unknown[] | undef
   return items
 }
 
-export function getVisibleSidebarShortcutItems(values: readonly unknown[] | undefined): SidebarShortcutItem[] {
-  return normalizeSidebarShortcutItems(values).filter(isSidebarShortcutItem)
-}
+export const LITE_ALLOWED_APP_ORDER: readonly SidebarAppId[] = ['paintings', 'files']
+export const LITE_ALLOWED_APP_IDS: ReadonlySet<SidebarAppId> = new Set(LITE_ALLOWED_APP_ORDER)
 
 function isBuiltInAppShortcutTarget(target: SidebarShortcutTarget): target is SidebarShortcutTarget & {
   locator: { providerId: 'core.app'; resourceId: SidebarAppId }
@@ -290,6 +289,36 @@ function isBuiltInAppShortcutTarget(target: SidebarShortcutTarget): target is Si
     (target.activationId === undefined || target.activationId === 'reveal') &&
     isSidebarAppId(target.locator.resourceId)
   )
+}
+
+function isAllowedLiteShortcutTarget(target: SidebarShortcutTarget): boolean {
+  if (isBuiltInAppShortcutTarget(target)) {
+    return LITE_ALLOWED_APP_IDS.has(target.locator.resourceId)
+  }
+  return target.locator.providerId === SIDEBAR_SHORTCUT_PROVIDER_IDS.FILE_ENTRY
+}
+
+export function getVisibleSidebarShortcutItems(values: readonly unknown[] | undefined): SidebarShortcutItem[] {
+  const filtered = normalizeSidebarShortcutItems(values)
+    .filter(isSidebarShortcutItem)
+    .filter((item) => isAllowedLiteShortcutTarget(item.target))
+
+  const existingAppIds = new Set<SidebarAppId>(
+    filtered.flatMap((item) => (isBuiltInAppShortcutTarget(item.target) ? [item.target.locator.resourceId] : []))
+  )
+
+  for (const appId of LITE_ALLOWED_APP_ORDER) {
+    if (!existingAppIds.has(appId)) {
+      const target = createSidebarShortcutTarget(SIDEBAR_SHORTCUT_PROVIDER_IDS.APP, appId)
+      filtered.push({
+        type: 'shortcut',
+        id: createSidebarShortcutId(target),
+        target
+      })
+    }
+  }
+
+  return filtered
 }
 
 export function getVisibleSidebarAppIds(values: readonly unknown[] | undefined): SidebarAppId[] {
@@ -408,19 +437,15 @@ export function getOrderedLaunchpadApps(stored: readonly string[] | undefined): 
   const ordered: SidebarAppId[] = []
 
   for (const id of stored ?? []) {
-    if (isSidebarAppId(id) && !seen.has(id)) {
+    if (isSidebarAppId(id) && LITE_ALLOWED_APP_IDS.has(id) && !seen.has(id)) {
       seen.add(id)
       ordered.push(id)
     }
   }
-  for (const id of SIDEBAR_FAVORITE_ORDER) {
+  for (const id of LITE_ALLOWED_APP_ORDER) {
     if (!seen.has(id)) {
       seen.add(id)
-      if (id === 'marketplace' && ordered.includes('paintings')) {
-        ordered.splice(ordered.indexOf('paintings') + 1, 0, id)
-      } else {
-        ordered.push(id)
-      }
+      ordered.push(id)
     }
   }
 

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type FC, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useCache } from '@data/hooks/useCache'
@@ -20,6 +20,7 @@ import { usePaintingModelSwitch } from './hooks/usePaintingModelSwitch'
 import { usePaintingProviderOptions } from './hooks/usePaintingProviderOptions'
 import { usePaintingResultSync } from './hooks/usePaintingResultSync'
 import { usePaintingTemplateCatalog } from './hooks/usePaintingTemplateCatalog'
+import { getRunningPaintingIdsSnapshot, subscribePaintingGenerations } from './model/paintingAbortControllerStore'
 import { createDefaultPainting } from './model/paintingPipeline'
 import type { PaintingData } from './model/types/paintingData'
 import { cacheToPaintingGenerationState } from './model/utils/paintingGenerationParams'
@@ -28,6 +29,7 @@ import { paintingClasses } from './paintingPrimitives'
 const PaintingPage: FC = () => {
   const { t } = useTranslation()
   const isActiveTab = useIsActiveTab()
+  const runningPaintingIds = useSyncExternalStore(subscribePaintingGenerations, getRunningPaintingIdsSnapshot)
   const { templates: promptPresets } = usePaintingTemplateCatalog()
   const providerOptions = usePaintingProviderOptions()
   const draftDefaults = usePaintingDraftDefaults(providerOptions)
@@ -158,6 +160,7 @@ const PaintingPage: FC = () => {
               <PaintingStrip
                 selectedPaintingId={currentPainting.id}
                 runningPaintingId={generating ? currentPainting.id : undefined}
+                runningPaintingIds={runningPaintingIds}
                 items={history.items}
                 hasMore={history.hasMore}
                 loadMore={history.loadMore}

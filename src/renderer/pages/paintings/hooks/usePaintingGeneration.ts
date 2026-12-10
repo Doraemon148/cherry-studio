@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useCallback } from 'react'
+import { type Dispatch, type SetStateAction, useCallback, useSyncExternalStore } from 'react'
 
 import { cacheService } from '@data/CacheService'
 import { usePaintings } from '@renderer/hooks/usePaintings'
@@ -11,7 +11,10 @@ import { paintingDataToUpdateDto } from '../model/mappers/paintingDataToUpdateDt
 import {
   abortPaintingGeneration,
   clearPaintingAbortController,
-  registerPaintingAbortController
+  getRunningPaintingIdsSnapshot,
+  isPaintingGenerationRunning,
+  registerPaintingAbortController,
+  subscribePaintingGenerations
 } from '../model/paintingAbortControllerStore'
 import { paintingGenerate } from '../model/paintingPipeline'
 import type { PaintingData } from '../model/types/paintingData'
@@ -31,15 +34,19 @@ export function usePaintingGeneration({ painting, onPaintingChange }: UsePaintin
   const { createPainting, updatePainting, refresh } = usePaintings()
   const currentProviderId = painting.providerId
   const { provider } = usePaintingProviderRuntime(currentProviderId)
+  const runningPaintingIds = useSyncExternalStore(subscribePaintingGenerations, getRunningPaintingIdsSnapshot)
 
   // No unmount-abort: the page-level cache mirror in
   // `painting.generation.${id}` lets a navigated-away generation finish,
   // and the spinner rehydrates when the user returns. Explicit cancel still
   // flows through `cancelGeneration → abortPaintingGeneration`.
 
-  const isGenerating = useCallback((p: Pick<PaintingData, 'generationStatus'>) => {
-    return p.generationStatus === 'running'
-  }, [])
+  const isGenerating = useCallback(
+    (p: Pick<PaintingData, 'id' | 'generationStatus'>) => {
+      return runningPaintingIds.has(p.id) || p.generationStatus === 'running'
+    },
+    [runningPaintingIds]
+  )
 
   const applyIfVisible = useCallback(
     (id: string, updates: Partial<PaintingData>) => {
@@ -56,14 +63,14 @@ export function usePaintingGeneration({ painting, onPaintingChange }: UsePaintin
       // form-only fields — `mode`, `params`, `inputFiles` — intact end to end
       // without re-stitching them after each persist call.
       //
-      // Inputs are materialized to FileEntry[] at send (usePaintingComposerInputFiles)
-      // and passed in here; inject them so the pre-generate persist
-      // (painting_file_ref role='input') and the pipeline's byte read both see the
-      // current draft inputs — nothing was persisted for them during the draft window.
+      // When the visible painting is ALREADY running in the background, create
+      // a fresh painting record so the new submission runs concurrently instead
+      // of overwriting or aborting the in-flight task.
       const base: PaintingData = { ...painting, inputFiles }
-      const shouldCreate = hasOutput(base) || !base.persistedAt
+      const baseIsRunning = isPaintingGenerationRunning(base.id) || base.generationStatus === 'running'
+      const shouldCreate = hasOutput(base) || !base.persistedAt || baseIsRunning
       const targetPainting: PaintingData = shouldCreate
-        ? { ...base, id: uuid(), files: hasOutput(base) ? [] : base.files }
+        ? { ...base, id: uuid(), files: [] }
         : { ...base }
 
       try {
@@ -92,6 +99,7 @@ export function usePaintingGeneration({ painting, onPaintingChange }: UsePaintin
       onPaintingChange({ ...targetPainting, ...generationState })
       registerPaintingAbortController(targetPainting.id, controller)
       cacheService.set(cacheKey, paintingGenerationStateToCache(generationState))
+      void refresh()
       onPrepared()
 
       try {
