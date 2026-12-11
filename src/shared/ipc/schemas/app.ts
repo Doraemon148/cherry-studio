@@ -32,6 +32,31 @@ const cacheCleanupGroupsInputSchema = z
     path: ['groups']
   })
 
+export const liteUpdaterStateSchema = z.object({
+  status: z.enum([
+    'idle',
+    'checking',
+    'up_to_date',
+    'available',
+    'downloading',
+    'verifying',
+    'installing',
+    'error'
+  ]),
+  currentVersion: z.string(),
+  latestVersion: z.string().nullable(),
+  releaseUrl: z.string().nullable(),
+  releaseNotes: z.string().nullable(),
+  updateMode: z.enum(['asar', 'dmg']).nullable(),
+  downloadSize: z.number().int().nonnegative().nullable(),
+  downloadedBytes: z.number().int().nonnegative(),
+  progressPercent: z.number().min(0).max(100),
+  error: z.string().nullable(),
+  checkedAt: z.string().nullable()
+})
+
+export type LiteUpdaterState = z.infer<typeof liteUpdaterStateSchema>
+
 export const appRequestSchemas = {
   'app.edition.get': defineRoute({ input: z.void(), output: z.enum(APP_EDITIONS) }),
   'app.mobile.get_android_download_url': defineRoute({ input: z.void(), output: z.url() }),
@@ -108,7 +133,11 @@ export const appRequestSchemas = {
       releases: z.array(z.object({ version: z.string(), releaseNotes: z.string() }))
     })
   }),
-  'app.updater.quit_and_install': defineRoute({ input: z.void(), output: z.void() })
+  'app.updater.quit_and_install': defineRoute({ input: z.void(), output: z.void() }),
+  'app.lite_updater.get_state': defineRoute({ input: z.void(), output: liteUpdaterStateSchema }),
+  'app.lite_updater.check': defineRoute({ input: z.void(), output: liteUpdaterStateSchema }),
+  'app.lite_updater.install': defineRoute({ input: z.void(), output: liteUpdaterStateSchema }),
+  'app.lite_updater.cancel': defineRoute({ input: z.void(), output: liteUpdaterStateSchema })
 }
 
 /**
@@ -129,4 +158,5 @@ export type AppEventSchemas = {
   'app.updater.not_available': AppUpdaterNotAvailablePayload
   'app.updater.download_progress': ProgressInfo
   'app.updater.downloaded': UpdateInfo
+  'app.lite_updater.state': LiteUpdaterState
 }

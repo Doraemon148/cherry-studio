@@ -15,6 +15,7 @@ import { logFailure } from '@main/core/logger/logFailure'
 import { isWin } from '@main/core/platform'
 import { WindowType } from '@main/core/window/types'
 import { getAppLanguage, t } from '@main/i18n'
+import { liteUpdaterService } from '@main/services/LiteUpdaterService'
 import { regionService } from '@main/services/RegionService'
 import { generateUserAgent, getClientId } from '@main/utils/systemInfo'
 import type { RetryPolicy } from '@shared/data/api/schemas/jobs'
@@ -181,7 +182,10 @@ export class AppUpdaterService extends BaseService {
       autoUpdater.autoDownload = false
     })
 
-    // Automatic background update checks are disabled in the custom Lite edition.
+    // Trigger silent check against our own GitHub Releases (Doraemon148/cherry-studio) for Lite hot-updates.
+    liteUpdaterService.scheduleStartupCheck()
+
+    // Automatic upstream Cherry Studio update checks remain disabled in the custom Lite edition.
     const disableAutoUpdateCheck: boolean = true
     if (disableAutoUpdateCheck || !app.isPackaged || this.isPortable()) {
       return

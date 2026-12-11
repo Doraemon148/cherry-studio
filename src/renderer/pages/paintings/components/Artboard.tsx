@@ -266,18 +266,21 @@ const ArtboardBatchThumbnail: FC<{
       aria-label={`Image ${index + 1}`}
       aria-pressed={selected}
       onClick={onSelect}
-      className={`relative size-10 shrink-0 overflow-hidden rounded-lg border transition-all ${
+      className={`relative size-14 shrink-0 cursor-pointer overflow-hidden rounded-xl border transition-all ${
         selected
-          ? 'border-primary ring-2 ring-primary/40'
-          : 'border-border-subtle opacity-75 hover:opacity-100'
+          ? 'border-primary ring-2 ring-primary/50'
+          : 'border-border-subtle opacity-80 hover:opacity-100'
       }`}>
       {thumbUrl ? (
         <img src={thumbUrl} alt="" className="size-full object-cover" draggable={false} />
       ) : (
-        <span className="flex size-full items-center justify-center bg-muted text-[11px] text-muted-foreground">
+        <span className="flex size-full items-center justify-center bg-muted text-xs text-muted-foreground">
           {index + 1}
         </span>
       )}
+      <span className="pointer-events-none absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] leading-3.5 font-medium text-white">
+        {index + 1}
+      </span>
     </button>
   )
 }
@@ -728,11 +731,11 @@ const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputMo
                 </>
               )}
             </div>
-            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5">
+            <div className="pointer-events-none absolute inset-x-4 bottom-2.5 z-10 flex flex-col items-center gap-1.5">
               {painting.files.length > 1 && (
                 <div
                   data-testid="artboard-batch-thumbnails"
-                  className="flex max-w-[min(420px,calc(100%-2rem))] items-center gap-1.5 overflow-x-auto rounded-xl bg-background/85 p-1.5 shadow-sm ring-1 ring-border-subtle backdrop-blur-md">
+                  className="pointer-events-auto flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-2xl bg-background/90 p-2 shadow-md ring-1 ring-border-subtle backdrop-blur-md">
                   {painting.files.map((file, index) => (
                     <ArtboardBatchThumbnail
                       key={file.id}
@@ -744,7 +747,7 @@ const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputMo
                   ))}
                 </div>
               )}
-              <div className="flex items-center gap-1.5 rounded-full bg-foreground/60 px-2 py-1 text-xs text-background">
+              <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-foreground/60 px-2.5 py-1 text-xs text-background">
                 <span>
                   {displayedImageIndex + 1} / {painting.files.length}
                 </span>

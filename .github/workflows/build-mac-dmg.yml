@@ -34,6 +34,8 @@ jobs:
     outputs:
       build_version: ${{ steps.version.outputs.build_version }}
       short_sha: ${{ steps.version.outputs.short_sha }}
+      build_time: ${{ steps.version.outputs.build_time }}
+      electron_version: ${{ steps.version.outputs.electron_version }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -75,12 +77,17 @@ jobs:
         shell: bash
         run: |
           SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_TIME="$(date +%s)"
           BASE_VERSION="$(node -p "require('./package.json').version.split('-')[0]")"
+          ELECTRON_VERSION="$(node -p "(require('./package.json').devDependencies.electron || '').replace(/^[^0-9]*/, '')")"
           BUILD_VERSION="${BASE_VERSION}-lite.${SHORT_SHA}"
           npm version "$BUILD_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.liteBuildTime=Number(process.argv[1]);fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');" "$BUILD_TIME"
           echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
           echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building Cherry Studio Lite version $BUILD_VERSION ($GITHUB_SHA)"
+          echo "build_time=$BUILD_TIME" >> "$GITHUB_OUTPUT"
+          echo "electron_version=$ELECTRON_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Cherry Studio Lite version $BUILD_VERSION (buildTime=$BUILD_TIME, electron=$ELECTRON_VERSION)"
 
       - name: Typecheck source
         run: pnpm typecheck:node && pnpm typecheck:web
@@ -174,6 +181,7 @@ jobs:
         shell: bash
         run: |
           npm version "${{ needs.bundle.outputs.build_version }}" --no-git-tag-version --allow-same-version --ignore-scripts
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.liteBuildTime=Number(process.argv[1]);fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');" "${{ needs.bundle.outputs.build_time }}"
 
       - name: Clean output directories
         shell: bash
@@ -208,17 +216,24 @@ jobs:
           path: .cache/electron-native
           key: electron-native-mac-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
 
-      - name: Package macOS DMG (${{ matrix.arch }})
+      - name: Package macOS DMG and hot-update ASAR (${{ matrix.arch }})
         run: |
           pnpm exec electron-builder --mac dmg --${{ matrix.arch }} --publish never
-          ls -lh dist/*.dmg
+          ASAR_PATH="$(find dist -maxdepth 5 -name app.asar | head -n 1)"
+          if [ -z "$ASAR_PATH" ] || [ ! -f "$ASAR_PATH" ]; then
+            echo "Error: app.asar not found under dist/"
+            exit 1
+          fi
+          ASAR_GZ="dist/Cherry-Studio-${{ needs.bundle.outputs.build_version }}-mac-${{ matrix.arch }}.asar.gz"
+          gzip -c -9 "$ASAR_PATH" > "$ASAR_GZ"
+          ls -lh dist/*.dmg dist/*.asar.gz
         env:
           CHERRY_ELECTRON_NATIVE_CACHE: ${{ github.workspace }}/.cache/electron-native
           ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
           CSC_FOR_PULL_REQUEST: "true"
           NODE_OPTIONS: --max-old-space-size=8192
 
-      - name: Publish DMG to GitHub Release immediately (${{ matrix.arch }})
+      - name: Publish DMG and hot-update ASAR to GitHub Release immediately (${{ matrix.arch }})
         if: github.event_name == 'push' || inputs.publish_release != false
         env:
           GH_TOKEN: ${{ github.token }}
@@ -227,28 +242,27 @@ jobs:
         run: |
           TAG="v${VERSION}"
           NOTES=$(cat <<'EOF'
-          ## Cherry Studio 物理瘦身 · 纯净生图并发版 (macOS DMG)
+          ## Cherry Studio Lite · 纯净生图并发版 (macOS DMG + 应用内热更新)
 
           ### 定制优化内容
           - **深度物理瘦身**：物理剔除内置 CLI 工具链（`bun` / `uv` / `mise` / `rg`）、`Cherry Computer Use.app`、本地语音/OCR/沙箱/终端等无关原生运行时与冗余前端页面分包，完整保留底层 AI 生图协议栈（100% 兼容 Codex / OpenAI / Gemini 及各类第三方中转 API）。
-          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口；设置仅保留模型服务、默认模型、常用提示词、常规/显示/数据/快捷键/关于 8 项实用配置。
-          - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
-          - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
-          - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
+          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与官方自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口。
+          - **真并发多图生成 & 快捷数量选择**：工具栏内置 `×1 / ×2 / ×4 …` 一键数量选择器，切模型 / 切历史记录 / 新建画布保持数量不重置；多图输出自动拆分为并发 `n = 1` 请求（最大并发 4、Seed 自动递增、503/429 自动重试一次、部分失败弹提示）；画板底部展示宽幅多图缩略图切换条。
+          - **免签名 GitHub 应用内一键热更新**：启动自动检测你的 GitHub Releases 新版本（或在「设置 → 关于」点「检查更新」）；界面/业务逻辑改动直接下载轻量 `.asar.gz` 增量热更新并自动重签重启，Electron 内核升级自动兜底走 `.dmg` 整包更新。
 
-          ### macOS 首次打开说明（未购买 Apple 开发者证书签名）
+          ### macOS 首次安装说明（仅首次需要，之后支持软件内一键更新）
           - **Apple Silicon (M1/M2/M3/M4)** 请下载 `*-arm64.dmg`；**Intel Mac** 请下载 `*-x64.dmg`。
           - 拖入 `Applications`（应用程序）后，如遇 macOS 提示“已损坏，无法打开”，请在终端执行一次：
             ```bash
-            sudo xattr -rd com.apple.quarantine "/Applications/Cherry Studio.app"
+            xattr -cr "/Applications/Cherry Studio.app"
             ```
           EOF
           )
           for attempt in 1 2 3; do
             if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-              gh release upload "$TAG" dist/*.dmg --clobber --repo "$REPO" && break
+              gh release upload "$TAG" dist/*.dmg dist/*.asar.gz --clobber --repo "$REPO" && break
             else
-              gh release create "$TAG" dist/*.dmg \
+              gh release create "$TAG" dist/*.dmg dist/*.asar.gz \
                 --repo "$REPO" \
                 --target "$GITHUB_SHA" \
                 --title "Cherry Studio Lite v${VERSION} (macOS Slim)" \
@@ -257,13 +271,14 @@ jobs:
             sleep 3
           done
 
-      - name: Upload macOS DMG artifact (${{ matrix.arch }})
+      - name: Upload macOS DMG and hot-update artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v7
         with:
           name: cherry-studio-lite-mac-${{ matrix.arch }}
           path: |
             dist/*.dmg
             dist/*.dmg.blockmap
+            dist/*.asar.gz
           if-no-files-found: error
           retention-days: 30
 
@@ -291,45 +306,97 @@ jobs:
     if: github.event_name == 'push' || inputs.publish_release != false
     runs-on: ubuntu-latest
     steps:
-      - name: Download built DMG artifacts
+      - name: Download built DMG and hot-update artifacts
         uses: actions/download-artifact@v8
         with:
           pattern: cherry-studio-lite-mac-*
           path: release-assets
           merge-multiple: true
 
-      - name: Create or update GitHub Release
+      - name: Generate lite-update.json and finalize GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           VERSION: ${{ needs.bundle.outputs.build_version }}
           SHORT_SHA: ${{ needs.bundle.outputs.short_sha }}
+          BUILD_TIME: ${{ needs.bundle.outputs.build_time }}
+          ELECTRON_VERSION: ${{ needs.bundle.outputs.electron_version }}
         run: |
           TAG="v${VERSION}"
-          ls -lh release-assets/*.dmg
+          ls -lh release-assets/*.dmg release-assets/*.asar.gz
           NOTES=$(cat <<'EOF'
-          ## Cherry Studio 物理瘦身 · 纯净生图并发版 (macOS DMG)
+          ## Cherry Studio Lite · 纯净生图并发版 (macOS DMG + 应用内热更新)
 
           ### 定制优化内容
           - **深度物理瘦身**：物理剔除内置 CLI 工具链（`bun` / `uv` / `mise` / `rg`）、`Cherry Computer Use.app`、本地语音/OCR/沙箱/终端等无关原生运行时与冗余前端页面分包，完整保留底层 AI 生图协议栈（100% 兼容 Codex / OpenAI / Gemini 及各类第三方中转 API）。
-          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口；设置仅保留模型服务、默认模型、常用提示词、常规/显示/数据/快捷键/关于 8 项实用配置。
-          - **真并发多图生成**：当 `生成数量 > 1` 时，客户端自动拆分为多个 `n = 1` 并发请求（最大并发 4、数字 Seed 自动递增、单张失败不影响其余出图），完美兼容忽略 `n` 参数的第三方中转 API（如 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst` 等）。
-          - **全模型开放 1~10 张滑块 + 输入框失焦保存修复**：所有生图模型统一开放 `生成数量 (1-10)`，并修复参数弹窗直接关闭时输入数字丢失的问题。
-          - **后台多任务并发队列**：生成过程中底部输入框与发送按钮保持可用，可连续提交新提示词后台并发排队生成。
+          - **纯净无商业化 & 无左侧分类栏**：彻底移除首次启动登录引导、官方账号登录、会员订阅推广、商业云模型推荐与官方自动更新；移除左侧多模块分类栏，启动即全屏直达 **AI 绘画**，右上角保留 **文件/图片库** 与 **设置** 快捷入口。
+          - **真并发多图生成 & 快捷数量选择**：工具栏内置 `×1 / ×2 / ×4 …` 一键数量选择器，切模型 / 切历史记录 / 新建画布保持数量不重置；多图输出自动拆分为并发 `n = 1` 请求（最大并发 4、Seed 自动递增、503/429 自动重试一次、部分失败弹提示）；画板底部展示宽幅多图缩略图切换条。
+          - **免签名 GitHub 应用内一键热更新**：启动自动检测你的 GitHub Releases 新版本（或在「设置 → 关于」点「检查更新」）；界面/业务逻辑改动直接下载轻量 `.asar.gz` 增量热更新并自动重签重启，Electron 内核升级自动兜底走 `.dmg` 整包更新。
 
-          ### macOS 首次打开说明（未购买 Apple 开发者证书签名）
+          ### macOS 首次安装说明（仅首次需要，之后支持软件内一键更新）
           - **Apple Silicon (M1/M2/M3/M4)** 请下载 `*-arm64.dmg`；**Intel Mac** 请下载 `*-x64.dmg`。
           - 拖入 `Applications`（应用程序）后，如遇 macOS 提示“已损坏，无法打开”，请在终端执行一次：
             ```bash
-            sudo xattr -rd com.apple.quarantine "/Applications/Cherry Studio.app"
+            xattr -cr "/Applications/Cherry Studio.app"
             ```
           EOF
           )
 
+          node - <<'NODE'
+          const crypto = require('node:crypto')
+          const fs = require('node:fs')
+          const path = require('node:path')
+
+          const repo = process.env.REPO
+          const version = process.env.VERSION
+          const tag = `v${version}`
+          const buildTime = Number(process.env.BUILD_TIME) || Math.floor(Date.now() / 1000)
+          const electronVersion = process.env.ELECTRON_VERSION || ''
+          const dir = 'release-assets'
+          const files = fs.readdirSync(dir)
+
+          const describeAsset = (suffix) => {
+            const name = files.find((file) => file.endsWith(suffix))
+            if (!name) return undefined
+            const fullPath = path.join(dir, name)
+            const data = fs.readFileSync(fullPath)
+            const sha256 = crypto.createHash('sha256').update(data).digest('hex')
+            return {
+              url: `https://github.com/${repo}/releases/download/${tag}/${name}`,
+              sha256,
+              size: data.length
+            }
+          }
+
+          const asar = {}
+          const dmg = {}
+          for (const arch of ['arm64', 'x64']) {
+            const asarAsset = describeAsset(`-mac-${arch}.asar.gz`)
+            if (asarAsset) asar[arch] = asarAsset
+            const dmgAsset = describeAsset(`-mac-${arch}.dmg`)
+            if (dmgAsset) dmg[arch] = dmgAsset
+          }
+
+          const manifest = {
+            version,
+            tag,
+            buildTime,
+            electronVersion,
+            releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+            asar,
+            dmg
+          }
+
+          const outPath = path.join(dir, 'lite-update.json')
+          fs.writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`)
+          console.log('Generated lite-update.json:\n' + fs.readFileSync(outPath, 'utf8'))
+          NODE
+
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/*.dmg --clobber --repo "$REPO"
+            gh release upload "$TAG" release-assets/*.dmg release-assets/*.asar.gz release-assets/lite-update.json --clobber --repo "$REPO"
+            gh release edit "$TAG" --repo "$REPO" --notes "$NOTES"
           else
-            gh release create "$TAG" release-assets/*.dmg \
+            gh release create "$TAG" release-assets/*.dmg release-assets/*.asar.gz release-assets/lite-update.json \
               --repo "$REPO" \
               --target "$GITHUB_SHA" \
               --title "Cherry Studio Lite v${VERSION} (macOS Slim)" \

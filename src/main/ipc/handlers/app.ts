@@ -8,6 +8,7 @@ import { isWin } from '@main/core/platform'
 import { cacheCleanupService } from '@main/services/cacheCleanup'
 import { requestDataReset } from '@main/services/dataReset'
 import { desktopRegionService } from '@main/services/DesktopRegionService'
+import { liteUpdaterService } from '@main/services/LiteUpdaterService'
 import { regionService } from '@main/services/RegionService'
 import { inspectUserDataRelocationTarget, requestUserDataRelocation } from '@main/services/userDataRelocation'
 import { getAndroidDownloadUrl } from '@main/utils/mobileAppDownload'
@@ -60,5 +61,9 @@ export const appHandlers: IpcHandlersFor<typeof appRequestSchemas> = {
     application.get('AppUpdaterService').getUpgradeReleaseNotes(targetVersion),
   'app.updater.quit_and_install': async () => {
     application.get('AppUpdaterService').quitAndInstall()
-  }
+  },
+  'app.lite_updater.get_state': async () => liteUpdaterService.getState(),
+  'app.lite_updater.check': async () => liteUpdaterService.checkForUpdates(),
+  'app.lite_updater.install': async () => liteUpdaterService.downloadAndInstall(),
+  'app.lite_updater.cancel': async () => liteUpdaterService.cancel()
 }

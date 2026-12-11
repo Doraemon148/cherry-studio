@@ -1,55 +1,55 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { MockCacheUtils } from '@test-mocks/renderer/CacheService'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cacheService } from '@data/CacheService'
+import type { LiteUpdaterState } from '@shared/ipc/schemas/app'
 
-const { mocks, updateState } = vi.hoisted(() => ({
+const { mocks, liteUpdateState } = vi.hoisted(() => ({
   mocks: {
     openSettingsTab: vi.fn(),
-    showSearchPopup: vi.fn(),
-    showUpdatePopup: vi.fn()
+    openTab: vi.fn(),
+    checkForUpdates: vi.fn(),
+    installUpdate: vi.fn(),
+    cancelUpdate: vi.fn()
   },
-  updateState: {
-    available: false,
-    downloaded: false,
-    info: null as { version: string } | null
-  }
-}))
-
-vi.mock('@logger', () => ({
-  loggerService: {
-    withContext: () => ({
-      error: vi.fn()
-    })
-  }
+  liteUpdateState: (() => {
+    const current: LiteUpdaterState = {
+      status: 'idle',
+      currentVersion: '2.2.7-lite.a2d9d9a',
+      latestVersion: null,
+      releaseUrl: null,
+      releaseNotes: null,
+      updateMode: null,
+      downloadSize: null,
+      downloadedBytes: 0,
+      progressPercent: 0,
+      error: null,
+      checkedAt: null
+    }
+    return { current }
+  })()
 }))
 
 vi.unmock('@cherrystudio/ui')
-vi.unmock('@data/hooks/useCache')
 
-vi.mock('@renderer/hooks/useAppUpdateState', () => ({
-  useAppUpdateState: () => ({ appUpdateState: updateState, updateAppUpdateState: vi.fn() })
+vi.mock('@renderer/hooks/tab', () => ({
+  useTabs: () => ({ openTab: mocks.openTab })
+}))
+
+vi.mock('@renderer/hooks/useLiteUpdater', () => ({
+  formatLiteUpdateSize: (bytes: number | null) => (bytes ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : null),
+  useLiteUpdater: () => ({
+    state: liteUpdateState.current,
+    checkForUpdates: mocks.checkForUpdates,
+    installUpdate: mocks.installUpdate,
+    cancelUpdate: mocks.cancelUpdate
+  })
 }))
 
 vi.mock('@renderer/services/mainWindowNavigation', () => ({
   openSettingsTab: mocks.openSettingsTab
-}))
-
-vi.mock('@renderer/components/GlobalSearch/GlobalSearchPopup', () => ({
-  default: {
-    show: mocks.showSearchPopup
-  },
-  preloadGlobalSearchPanel: vi.fn()
-}))
-
-vi.mock('@renderer/components/UpdateDialogPopup', () => ({
-  default: {
-    show: mocks.showUpdatePopup
-  }
 }))
 
 vi.mock('@renderer/components/command', () => ({
@@ -60,10 +60,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) =>
       ({
-        'globalSearch.open': 'Open global search',
-        'settings.about.updateAvailable': 'Found new version',
-        'settings.title': 'Settings',
-        'sidebar.account_menu': 'Account menu'
+        'title.files': 'Files',
+        'settings.title': 'Settings'
       })[key] ?? key
   })
 }))
@@ -72,73 +70,59 @@ vi.mock('../../WindowControls', () => ({
   WindowControls: () => null
 }))
 
-import { AppUpdateButton, ShellTabBarActions } from '../ShellTabBarActions'
+import { ShellTabBarActions } from '../ShellTabBarActions'
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  MockCacheUtils.resetMocks()
-  updateState.available = false
-  updateState.downloaded = false
-  updateState.info = null
+  liteUpdateState.current = {
+    status: 'idle',
+    currentVersion: '2.2.7-lite.a2d9d9a',
+    latestVersion: null,
+    releaseUrl: null,
+    releaseNotes: null,
+    updateMode: null,
+    downloadSize: null,
+    downloadedBytes: 0,
+    progressPercent: 0,
+    error: null,
+    checkedAt: null
+  }
 })
 
-describe('ShellTabBarActions', () => {
-  it('does not duplicate the notification bell while the sidebar is visible', () => {
-    render(<ShellTabBarActions />)
-    expect(screen.queryByRole('button', { name: 'Notification center' })).not.toBeInTheDocument()
-  })
-  it('hides global search from the action area in the Lite edition', () => {
-    render(<ShellTabBarActions />)
-
-    expect(screen.queryByRole('button', { name: 'Open global search' })).not.toBeInTheDocument()
-  })
-
-  it('shows a ready update and opens its dialog directly', async () => {
-    const user = userEvent.setup()
-    updateState.available = true
-    updateState.downloaded = true
-    updateState.info = { version: '2.0.0' }
-
-    render(<AppUpdateButton />)
-
-    const updateButton = screen.getByRole('button', { name: 'Found new version' })
-
-    await user.click(updateButton)
-
-    await waitFor(() => {
-      expect(mocks.showUpdatePopup).toHaveBeenCalledWith({ releaseInfo: updateState.info })
-    })
-  })
-
-  it('keeps the update action hidden until the update is ready to install', () => {
-    updateState.available = true
-    updateState.info = { version: '2.0.0' }
-
-    render(<AppUpdateButton />)
-
-    expect(screen.queryByRole('button', { name: 'Found new version' })).not.toBeInTheDocument()
-  })
-
-  it('keeps the ready update out of the tab bar when the full sidebar owns it', () => {
-    cacheService.setPersist('ui.sidebar.width', 180)
-    updateState.available = true
-    updateState.downloaded = true
-    updateState.info = { version: '2.0.0' }
-
-    render(<ShellTabBarActions />)
-
-    expect(screen.queryByRole('button', { name: 'Found new version' })).not.toBeInTheDocument()
-  })
-
-  it('opens settings from the right action area when the sidebar is hidden', async () => {
-    cacheService.setPersist('ui.sidebar.width', 0)
+describe('ShellTabBarActions (Lite)', () => {
+  it('renders Files and Settings shortcuts and hides the update pill when up to date', async () => {
     const user = userEvent.setup()
     render(<ShellTabBarActions />)
+
+    expect(screen.queryByText('发现更新')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Files' }))
+    expect(mocks.openTab).toHaveBeenCalledWith('/app/files', { title: 'Files' })
 
     await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(mocks.openSettingsTab).toHaveBeenCalledTimes(1)
+  })
 
-    expect(mocks.openSettingsTab).toHaveBeenCalledWith()
-    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
+  it('shows the update pill and triggers 1-click hot-update install when a newer GitHub Lite release is available', async () => {
+    const user = userEvent.setup()
+    liteUpdateState.current = {
+      ...liteUpdateState.current,
+      status: 'available',
+      latestVersion: '2.2.7-lite.new1234',
+      updateMode: 'asar',
+      downloadSize: 38 * 1024 * 1024
+    }
+
+    render(<ShellTabBarActions />)
+
+    const pill = screen.getByRole('button', { name: /发现新版本 2\.2\.7-lite\.new1234/ })
+    expect(pill).toHaveTextContent('发现更新')
+
+    await user.click(pill)
+    expect(screen.getByText(/增量热更新/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '立即更新并重启' }))
+    expect(mocks.installUpdate).toHaveBeenCalledTimes(1)
   })
 })
