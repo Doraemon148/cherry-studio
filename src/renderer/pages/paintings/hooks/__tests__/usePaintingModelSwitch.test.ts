@@ -262,4 +262,46 @@ describe('usePaintingModelSwitch upscale mode and mask', () => {
 
     expect(onPaintingChange.mock.calls[0][0]).toHaveProperty('maskDataUrl', undefined)
   })
+
+  it('preserves user-selected numImages when switching to a model whose raw registry omits numImages', async () => {
+    supportFor({
+      'gpt-image-2.6-sunburst': {
+        modes: {
+          generate: {
+            supports: {
+              numImages: { type: 'range', min: 1, max: 10, default: 1 },
+              size: { type: 'enum', options: ['1024x1024'], default: '1024x1024' }
+            }
+          }
+        }
+      },
+      'gpt-image-2.5-sunburst': {
+        modes: {
+          generate: {
+            supports: {
+              size: { type: 'enum', options: ['1024x1024'], default: '1024x1024' }
+            }
+          }
+        }
+      }
+    })
+    mockUseModels.mockReturnValue({ models: [] })
+    const onPaintingChange = vi.fn()
+    const { result } = renderHook(() =>
+      usePaintingModelSwitch({
+        painting: basePainting({
+          providerId: 'openai',
+          model: 'gpt-image-2.6-sunburst',
+          params: { size: '1024x1024', numImages: 2 }
+        }),
+        onPaintingChange,
+        ensureProviderCatalog: async () => []
+      })
+    )
+
+    await result.current({ providerId: 'openai', modelId: 'gpt-image-2.5-sunburst' })
+
+    const patch = onPaintingChange.mock.calls[0][0] as Partial<PaintingData>
+    expect(patch.params?.numImages).toBe(2)
+  })
 })

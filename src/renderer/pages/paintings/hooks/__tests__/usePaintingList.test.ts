@@ -356,4 +356,25 @@ describe('usePaintingList', () => {
 
     await expect(showRecycleBinUndo.mock.calls.at(-1)?.[0].onUndo()).rejects.toBe(restoreError)
   })
+
+  it('preserves sticky numImages > 1 across add() and select() on history items without params', async () => {
+    const historyTarget = makePainting({ id: 'past-1', params: undefined })
+    const { result, setCurrentPainting } = renderList({
+      painting: makePainting({ id: 'current', persistedAt: '2026-01-01', params: { numImages: 3 } })
+    })
+
+    await act(async () => {
+      await result.current.select(historyTarget)
+    })
+    expect(setCurrentPainting).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'past-1', params: { numImages: 3 } })
+    )
+
+    await act(async () => {
+      await result.current.add()
+    })
+    expect(setCurrentPainting).toHaveBeenLastCalledWith(
+      expect.objectContaining({ prompt: '', params: { numImages: 3 } })
+    )
+  })
 })

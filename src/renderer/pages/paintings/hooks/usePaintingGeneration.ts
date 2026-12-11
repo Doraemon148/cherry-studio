@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction, useCallback, useSyncExternalStore }
 
 import { cacheService } from '@data/CacheService'
 import { usePaintings } from '@renderer/hooks/usePaintings'
+import { toast } from '@renderer/services/toast'
 import { uuid } from '@renderer/utils/uuid'
 import type { FileEntry } from '@shared/data/types/file'
 
@@ -23,6 +24,12 @@ import { usePaintingProviderRuntime } from './usePaintingProviderRuntime'
 
 function hasOutput(painting: PaintingData) {
   return (painting.files?.length ?? 0) > 0
+}
+
+function getRequestedImageCount(painting: PaintingData): number {
+  const raw = painting.params?.numImages
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1
+  return Math.max(1, Math.min(10, Math.trunc(raw)))
 }
 
 interface UsePaintingGenerationInput {
@@ -102,6 +109,8 @@ export function usePaintingGeneration({ painting, onPaintingChange }: UsePaintin
       void refresh()
       onPrepared()
 
+      const requestedCount = targetPainting.mode === 'upscale' ? 1 : getRequestedImageCount(targetPainting)
+
       try {
         const generatedFiles = await paintingGenerate({
           painting: targetPainting,
@@ -123,6 +132,11 @@ export function usePaintingGeneration({ painting, onPaintingChange }: UsePaintin
           generationError: null,
           generationProgress: null
         })
+        if (requestedCount > 1 && generatedFiles.length > 0 && generatedFiles.length < requestedCount) {
+          toast.warning(
+            `已生成 ${generatedFiles.length} / ${requestedCount} 张图片，其余并发请求失败（可能触发中转站限流或超时）`
+          )
+        }
         await refresh()
       } catch (error) {
         const isCanceled = controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')

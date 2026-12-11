@@ -4602,5 +4602,27 @@ describe('AiService.listModels', () => {
       expect(signals.every((s) => s.aborted)).toBe(true)
       await expect(pending).rejects.toThrow('Image generation aborted')
     })
+
+    it('retries a retryable 503 sub-request once and returns all requested images', async () => {
+      const service = createService()
+      let attempts = 0
+      vi.spyOn(service, 'generateImage').mockImplementation(async () => {
+        const current = attempts++
+        if (current === 1) {
+          throw Object.assign(new Error('Service Unavailable'), { statusCode: 503, isRetryable: true })
+        }
+        return makeImageResponse(current)
+      })
+
+      const result = await service.runImageRequest('img-req-retry-503', {
+        uniqueModelId: 'openai::gpt-image-2.5-sunburst',
+        prompt: 'a sunlit forest',
+        cleanupPolicy: 'delete_when_unreferenced',
+        paramValues: { numImages: 2 }
+      })
+
+      expect(attempts).toBe(3)
+      expect(result.files).toHaveLength(2)
+    })
   })
 })

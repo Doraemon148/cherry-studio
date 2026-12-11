@@ -253,6 +253,35 @@ const ArtboardToolButton: FC<{
   )
 }
 
+const ArtboardBatchThumbnail: FC<{
+  file: PaintingData['files'][number]
+  index: number
+  selected: boolean
+  onSelect: () => void
+}> = ({ file, index, selected, onSelect }) => {
+  const thumbUrl = usePaintingFileDisplayUrl(file)
+  return (
+    <button
+      type="button"
+      aria-label={`Image ${index + 1}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={`relative size-10 shrink-0 overflow-hidden rounded-lg border transition-all ${
+        selected
+          ? 'border-primary ring-2 ring-primary/40'
+          : 'border-border-subtle opacity-75 hover:opacity-100'
+      }`}>
+      {thumbUrl ? (
+        <img src={thumbUrl} alt="" className="size-full object-cover" draggable={false} />
+      ) : (
+        <span className="flex size-full items-center justify-center bg-muted text-[11px] text-muted-foreground">
+          {index + 1}
+        </span>
+      )}
+    </button>
+  )
+}
+
 const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputModel }) => {
   const { t } = useTranslation()
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
@@ -699,17 +728,34 @@ const Artboard: FC<ArtboardProps> = ({ painting, isLoading, imageCover, outputMo
                 </>
               )}
             </div>
-            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground/60 px-2 py-1 text-xs text-background">
-              <span>
-                {displayedImageIndex + 1} / {painting.files.length}
-              </span>
-              {formatBadge && (
-                <span
-                  data-testid="artboard-format-badge"
-                  className="rounded-sm border border-background/60 px-1 text-[10px] leading-4 font-semibold tracking-wide">
-                  {formatBadge}
-                </span>
+            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5">
+              {painting.files.length > 1 && (
+                <div
+                  data-testid="artboard-batch-thumbnails"
+                  className="flex max-w-[min(420px,calc(100%-2rem))] items-center gap-1.5 overflow-x-auto rounded-xl bg-background/85 p-1.5 shadow-sm ring-1 ring-border-subtle backdrop-blur-md">
+                  {painting.files.map((file, index) => (
+                    <ArtboardBatchThumbnail
+                      key={file.id}
+                      file={file}
+                      index={index}
+                      selected={index === displayedImageIndex}
+                      onSelect={() => setCurrentImageIndex(index)}
+                    />
+                  ))}
+                </div>
               )}
+              <div className="flex items-center gap-1.5 rounded-full bg-foreground/60 px-2 py-1 text-xs text-background">
+                <span>
+                  {displayedImageIndex + 1} / {painting.files.length}
+                </span>
+                {formatBadge && (
+                  <span
+                    data-testid="artboard-format-badge"
+                    className="rounded-sm border border-background/60 px-1 text-[10px] leading-4 font-semibold tracking-wide">
+                    {formatBadge}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         ) : imageCover ? (

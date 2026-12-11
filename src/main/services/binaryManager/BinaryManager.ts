@@ -1047,16 +1047,16 @@ export class BinaryManager extends BaseService {
         const versionPath = path.join(bundledDir, tool.versionFile)
         const bundledVersion = this.readVersionMarker(versionPath)
         if (!bundledVersion) {
-          logger.error(`Expected bundled ${tool.name} version marker missing`, new Error(`Missing ${versionPath}`))
+          logger.debug(`Bundled ${tool.name} version marker not present; skipping extraction`, { versionPath })
           continue
         }
 
         const missingBundled = binaries.filter((bin) => !fs.existsSync(path.join(bundledDir, bin)))
         if (missingBundled.length > 0) {
-          logger.error(
-            `Expected bundled ${tool.name} binaries missing`,
-            new Error(`Missing ${missingBundled.join(', ')} in ${bundledDir}`)
-          )
+          logger.debug(`Bundled ${tool.name} binaries not present; skipping extraction`, {
+            missingBundled,
+            bundledDir
+          })
           continue
         }
 

@@ -87,7 +87,25 @@ describe('PaintingFieldRenderer slider input', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('flushes and clamps a pending typed value when the parameter popover unmounts before blur', async () => {
+  it('commits a valid in-range numImages value immediately while typing without waiting for blur', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <PaintingFieldRenderer
+        item={{ type: 'slider', key: 'numImages', min: 1, max: 10, step: 1, initialValue: 1 }}
+        painting={{ numImages: 1 }}
+        onChange={onChange}
+      />
+    )
+
+    const input = screen.getByRole('spinbutton')
+    await user.clear(input)
+    await user.type(input, '4')
+
+    expect(onChange).toHaveBeenLastCalledWith({ numImages: 4 })
+  })
+
+  it('flushes and clamps an out-of-range numImages value when the parameter popover unmounts before blur', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     const { unmount } = render(
@@ -100,12 +118,11 @@ describe('PaintingFieldRenderer slider input', () => {
 
     const input = screen.getByRole('spinbutton')
     await user.clear(input)
-    await user.type(input, '4')
-    expect(onChange).not.toHaveBeenCalled()
+    await user.type(input, '99')
 
     unmount()
 
-    expect(onChange).toHaveBeenLastCalledWith({ numImages: 4 })
+    expect(onChange).toHaveBeenLastCalledWith({ numImages: 10 })
   })
 })
 

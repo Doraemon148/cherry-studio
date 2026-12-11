@@ -1,5 +1,5 @@
 import type { FC } from 'react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { InfoTooltip, InputNumber, Switch } from '@cherrystudio/ui'
@@ -68,6 +68,8 @@ const PaintingSettings: FC<PaintingSettingsProps> = ({
   // that `canonicalGenerate` partitions into AI SDK args vs provider bag at
   // request time. Top-level PaintingData fields are not visible to the wire.
   const paintingParams = painting.params ?? EMPTY_PARAMS
+  const paintingParamsRef = useRef(paintingParams)
+  paintingParamsRef.current = paintingParams
   const isTarget = isSeedream5xTargetModel(painting.model ?? '')
   const transparentAsset =
     isTarget && paintingParams.background === 'transparent' && paintingParams.outputFormat === 'png'
@@ -78,11 +80,13 @@ const PaintingSettings: FC<PaintingSettingsProps> = ({
   }, [isTarget, paintingParams, onConfigChange])
   const updateParams = (updates: Record<string, unknown>) => {
     const params = {
-      ...paintingParams,
+      ...paintingParamsRef.current,
       ...updates,
       ...(transparentAsset ? { background: 'transparent', outputFormat: 'png' } : {})
     }
-    onConfigChange({ params: isTarget ? normalizeSeedreamSize(params) : params })
+    const finalParams = isTarget ? normalizeSeedreamSize(params) : params
+    paintingParamsRef.current = finalParams
+    onConfigChange({ params: finalParams })
   }
   const requestTimeoutSeconds = painting.requestTimeoutMs ? Math.round(painting.requestTimeoutMs / 1000) : null
   // The override only reaches transports that apply it; hide it where the value would be inert.

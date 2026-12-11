@@ -824,4 +824,22 @@ describe('PaintingComposer Nano Banana 3 controls', () => {
     rerenderPainting(painting)
     expect(onConfigChange).toHaveBeenCalledWith({ maskDataUrl: undefined })
   })
+
+  it('lets the user switch numImages directly from the toolbar batch-count control', () => {
+    const onConfigChange = vi.fn()
+    renderComposer({
+      painting: makePainting({ providerId: 'openai', model: 'gpt-image-1', params: { size: '1024x1024' } }),
+      onConfigChange
+    })
+
+    const batchButton = screen.getByRole('button', { name: 'paintings.number_images: 1' })
+    expect(batchButton).toHaveTextContent('×1')
+
+    fireEvent.click(batchButton)
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+
+    expect(onConfigChange).toHaveBeenCalledWith({
+      params: { size: '1024x1024', numImages: 2 }
+    })
+  })
 })

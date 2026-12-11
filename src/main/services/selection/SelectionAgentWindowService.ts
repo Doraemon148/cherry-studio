@@ -67,7 +67,16 @@ export class SelectionAgentWindowService extends BaseService {
   protected onInit(): void {
     const wm = application.get('WindowManager')
     // [macOS] The yellow light and Cmd+M collapse instead of minimizing to the Dock.
-    if (isMac) getSelectionNativePanel().setMiniaturizeHandler((handle) => this.collapseByHandle(handle))
+    if (isMac) {
+      try {
+        getSelectionNativePanel().setMiniaturizeHandler((handle) => this.collapseByHandle(handle))
+      } catch (error) {
+        logger.debug('Selection native panel addon not bundled; skipping SelectionAgentWindowService init', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+        return
+      }
+    }
     this.registerDisposable(
       wm.onWindowCreatedByType(WindowType.SelectionAgent, ({ window }) => {
         if (!isMac) return

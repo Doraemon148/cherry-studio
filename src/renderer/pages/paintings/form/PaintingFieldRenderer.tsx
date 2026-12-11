@@ -77,6 +77,18 @@ function SliderFieldControl({
         step={step}
         value={numericValue}
         onValueChange={(value) => {
+          if (
+            fieldKey === 'numImages' &&
+            value !== null &&
+            Number.isFinite(value) &&
+            value >= min &&
+            value <= max &&
+            (step === undefined || !Number.isInteger(step) || Number.isInteger(value))
+          ) {
+            pendingDraftRef.current = null
+            onChange({ [fieldKey]: value })
+            return
+          }
           pendingDraftRef.current = value
         }}
         onBlur={(value) => {

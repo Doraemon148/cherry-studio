@@ -751,4 +751,22 @@ describe('Artboard layered SVG output', () => {
     expect(screen.queryByTestId('artboard-format-badge')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'paintings.svg.download' })).not.toBeInTheDocument()
   })
+
+  it('renders clickable thumbnails when a batch produces multiple images', async () => {
+    const user = userEvent.setup()
+    render(
+      <Artboard
+        painting={makePainting({ files: [makeFile('batch-1'), makeFile('batch-2')] })}
+        isLoading={false}
+      />
+    )
+
+    expect(screen.getByTestId('artboard-batch-thumbnails')).toBeInTheDocument()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Image 2' }))
+
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+    expect(screen.getByTestId('artboard-image-transform')).toHaveAttribute('src', 'file:///tmp/batch-2.png')
+  })
 })

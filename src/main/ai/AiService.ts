@@ -1292,8 +1292,58 @@ export class AiService extends BaseService {
       const count =
         typeof rawCount === 'number' && Number.isFinite(rawCount) ? Math.max(1, Math.min(10, Math.trunc(rawCount))) : 1
 
+      logger.info('runImageRequest started', {
+        uniqueModelId: payload.uniqueModelId,
+        requestedCount: count,
+        mode: payload.mode
+      })
+
       if (count <= 1) {
-        return this.generateImage({ ...payload, requestOptions: { ...payload.requestOptions, signal } })
+        const result = await this.generateImage({ ...payload, requestOptions: { ...payload.requestOptions, signal } })
+        logger.info('runImageRequest completed', {
+          uniqueModelId: payload.uniqueModelId,
+          requestedCount: 1,
+          succeededFiles: result.files.length,
+          failedSubRequests: 0
+        })
+        return result
+      }
+
+      const isTestEnv = Boolean(process.env.VITEST)
+      const waitAbortable = (ms: number): Promise<void> => {
+        if (ms <= 0 || isTestEnv || signal.aborted) return Promise.resolve()
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort)
+            resolve()
+          }, ms)
+          const onAbort = () => {
+            clearTimeout(timer)
+            resolve()
+          }
+          signal.addEventListener('abort', onAbort, { once: true })
+        })
+      }
+
+      const isRetryableSubRequestError = (error: unknown): boolean => {
+        if (!error || typeof error !== 'object') return false
+        if (error instanceof Error && error.name === 'AbortError') return false
+        const record = error as { isRetryable?: unknown; statusCode?: unknown }
+        if (record.isRetryable === true) return true
+        return typeof record.statusCode === 'number' && [429, 502, 503, 504].includes(record.statusCode)
+      }
+
+      const summarizeSubRequestError = (error: unknown) => {
+        if (error instanceof Error) {
+          const record = error as Error & { statusCode?: unknown; isRetryable?: unknown }
+          return {
+            name: error.name,
+            message: error.message,
+            ...(record.statusCode !== undefined ? { statusCode: record.statusCode } : {}),
+            ...(record.isRetryable !== undefined ? { isRetryable: record.isRetryable } : {})
+          }
+        }
+        return { message: String(error) }
       }
 
       const baseSeed =
@@ -1305,20 +1355,44 @@ export class AiService extends BaseService {
       const results: Array<PromiseSettledResult<AiImageResult>> = new Array(count)
       let nextIndex = 0
 
-      const runWorker = async () => {
+      const executeSubRequest = async (index: number): Promise<AiImageResult> => {
+        const subRequest = {
+          ...payload,
+          paramValues: {
+            ...payload.paramValues,
+            numImages: 1,
+            ...(baseSeed !== undefined ? { seed: baseSeed + index } : {})
+          },
+          requestOptions: { ...payload.requestOptions, signal }
+        }
+        try {
+          return await this.generateImage(subRequest)
+        } catch (firstError) {
+          if (signal.aborted || !isRetryableSubRequestError(firstError)) {
+            throw firstError
+          }
+          logger.warn('Retrying transient concurrent image sub-request', {
+            uniqueModelId: payload.uniqueModelId,
+            subRequestIndex: index,
+            error: summarizeSubRequestError(firstError)
+          })
+          await waitAbortable(800)
+          if (signal.aborted) {
+            throw new DOMException('Image generation aborted', 'AbortError')
+          }
+          return await this.generateImage(subRequest)
+        }
+      }
+
+      const runWorker = async (workerIndex: number) => {
+        if (workerIndex > 0) {
+          await waitAbortable(workerIndex * 150)
+        }
         while (nextIndex < count) {
           if (signal.aborted) return
           const index = nextIndex++
           try {
-            const value = await this.generateImage({
-              ...payload,
-              paramValues: {
-                ...payload.paramValues,
-                numImages: 1,
-                ...(baseSeed !== undefined ? { seed: baseSeed + index } : {})
-              },
-              requestOptions: { ...payload.requestOptions, signal }
-            })
+            const value = await executeSubRequest(index)
             results[index] = { status: 'fulfilled', value }
           } catch (reason) {
             results[index] = { status: 'rejected', reason }
@@ -1326,7 +1400,7 @@ export class AiService extends BaseService {
         }
       }
 
-      await Promise.all(Array.from({ length: Math.min(maxConcurrency, count) }, () => runWorker()))
+      await Promise.all(Array.from({ length: Math.min(maxConcurrency, count) }, (_unused, idx) => runWorker(idx)))
 
       if (signal.aborted) {
         throw new DOMException('Image generation aborted', 'AbortError')
@@ -1343,13 +1417,21 @@ export class AiService extends BaseService {
         }
       }
 
+      logger.info('runImageRequest completed', {
+        uniqueModelId: payload.uniqueModelId,
+        requestedCount: count,
+        succeededFiles: files.length,
+        failedSubRequests: errors.length
+      })
+
       if (files.length > 0) {
         if (errors.length > 0) {
           logger.warn('Partial failure in concurrent image generation fan-out', {
             uniqueModelId: payload.uniqueModelId,
             requestedCount: count,
             succeededFiles: files.length,
-            failedSubRequests: errors.length
+            failedSubRequests: errors.length,
+            errors: errors.map(summarizeSubRequestError)
           })
         }
         return { files }

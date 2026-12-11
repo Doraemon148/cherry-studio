@@ -102,6 +102,7 @@ async function start() {
 }
 
 beforeEach(() => {
+  CherryCloudNotificationService.disabledInLite = false
   MockMainCacheServiceUtils.resetMocks()
   vi.clearAllMocks()
   edition.current = 'cn'

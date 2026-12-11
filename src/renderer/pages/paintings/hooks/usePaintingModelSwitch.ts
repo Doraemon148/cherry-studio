@@ -35,6 +35,14 @@ function resolveTargetModel(
   return models.find((model) => model.providerId === providerId && model.apiModelId === modelId)
 }
 
+function getPreservedNumImages(params: Record<string, unknown> | undefined): number | undefined {
+  const raw = params?.numImages
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined
+  const intVal = Math.trunc(raw)
+  if (intVal !== raw || intVal < 1 || intVal > 10) return undefined
+  return intVal
+}
+
 export function usePaintingModelSwitch({
   painting,
   onPaintingChange,
@@ -47,6 +55,7 @@ export function usePaintingModelSwitch({
     async ({ providerId, modelId }: PaintingModelSelection) => {
       // A mask is drawn for one model's edit flow; never carry it to another model.
       const clearMask = painting.maskDataUrl ? { maskDataUrl: undefined } : {}
+      const preservedNumImages = getPreservedNumImages(painting.params)
 
       if (providerId === currentProviderId) {
         const mode = await resolvePaintingModeForModel({ providerId, modelId, mode: painting.mode })
@@ -73,7 +82,11 @@ export function usePaintingModelSwitch({
         const nextModel = models.find((model) => model.providerId === currentProviderId && model.apiModelId === modelId)
         const keepInputFiles = nextModel ? isEditImageModel(nextModel) : false
         onPaintingChange({
-          params: { ...painting.params, ...resetPatch },
+          params: {
+            ...painting.params,
+            ...resetPatch,
+            ...(mode !== 'upscale' && preservedNumImages !== undefined ? { numImages: preservedNumImages } : {})
+          },
           model: modelId,
           ...(mode !== painting.mode && { mode }),
           ...clearMask,
@@ -115,7 +128,11 @@ export function usePaintingModelSwitch({
         // source accepted. Only clear on positive non-edit evidence.
         const keepInputFiles = targetModel ? isEditImageModel(targetModel) : true
         onPaintingChange({
-          params: { ...painting.params, ...resetPatch },
+          params: {
+            ...painting.params,
+            ...resetPatch,
+            ...(mode !== 'upscale' && preservedNumImages !== undefined ? { numImages: preservedNumImages } : {})
+          },
           providerId,
           model: modelId,
           ...(mode !== painting.mode && { mode }),
@@ -135,6 +152,9 @@ export function usePaintingModelSwitch({
         providerId,
         mode: 'generate',
         model: modelId,
+        ...(preservedNumImages !== undefined && preservedNumImages > 1
+          ? { params: { ...targetPainting.params, numImages: preservedNumImages } }
+          : {}),
         ...clearMask,
         // Switching providers resets the form context; never carry input
         // images across to a different provider's model.

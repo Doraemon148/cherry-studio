@@ -138,11 +138,14 @@ async function errorCode(response: Response): Promise<string | null> {
 @ServicePhase(Phase.WhenReady)
 @DependsOn(['CherryCloudService', 'NotificationService'])
 export class CherryCloudNotificationService extends BaseService {
+  /** Disabled in the non-commercial Lite build to avoid background Cherry Cloud SSE polling. */
+  public static disabledInLite = true
   private connection: { accountId: string; scopeId: string; controller: AbortController } | null = null
   private readonly seenIds = new Set<string>()
   private active = false
 
   protected async onInit(): Promise<void> {
+    if (CherryCloudNotificationService.disabledInLite) return
     const cloud = application.get('CherryCloudService')
     this.registerDisposable(cloud.onStatusChanged((status) => this.follow(status)))
     this.registerDisposable(() => this.disconnect())

@@ -1,4 +1,4 @@
-import { BookOpen, CirclePause, Settings2 } from 'lucide-react'
+import { BookOpen, CirclePause, Layers, Settings2 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -232,6 +232,65 @@ const PaintingParamsButton: FC<{
   )
 }
 
+const QUICK_BATCH_COUNTS = [1, 2, 3, 4, 6, 8, 10] as const
+
+/** Direct bottom-toolbar selector for concurrent multi-image generation count (1..10). */
+const PaintingBatchCountButton: FC<{
+  painting: PaintingData
+  onConfigChange: (updates: Partial<PaintingData>) => void
+}> = ({ painting, onConfigChange }) => {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const batchCount = Math.min(10, Math.max(1, Math.trunc(finiteParamNumberOr('numImages', painting.params?.numImages, 1))))
+
+  const selectCount = (next: number) => {
+    const clamped = Math.min(10, Math.max(1, Math.trunc(next)))
+    onConfigChange({ params: { ...painting.params, numImages: clamped } })
+    setOpen(false)
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-ui="paintings.composer.batch-count"
+          className={cn(
+            COMPOSER_SELECTOR_BUTTON_CLASS,
+            batchCount > 1 ? 'text-primary font-medium' : 'text-muted-foreground'
+          )}
+          aria-label={`${t('paintings.number_images')}: ${batchCount}`}>
+          <Layers className="size-3.5" />
+          <span>×{batchCount}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-56 p-2.5">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{t('paintings.number_images')}</span>
+            <span className="font-medium text-foreground">×{batchCount}</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {QUICK_BATCH_COUNTS.map((count) => (
+              <Button
+                key={count}
+                type="button"
+                size="sm"
+                variant={batchCount === count ? 'default' : 'outline'}
+                className="h-7 px-2 text-xs"
+                onClick={() => selectCount(count)}>
+                {count}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 interface PaintingComposerInnerProps extends PaintingComposerProps {
   model?: Model
   couldAddImageFile: boolean
@@ -342,7 +401,7 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
       if (next === (upscaleActive ? 'upscale' : 'generate')) return
       const targetMode =
         next === 'upscale' ? 'upscale' : (tabToImageGenerationMode('generate', draftImageCount) ?? 'generate')
-      const paramsPatch = computeModeSwitchPatch(support, targetMode, painting.params ?? {})
+      const paramsPatch = computeModeSwitchPatch(withConcurrentBatchSupport(support), targetMode, painting.params ?? {})
       onConfigChange({
         mode: next,
         ...(Object.keys(paramsPatch).length > 0 && { params: { ...painting.params, ...paramsPatch } }),
@@ -509,6 +568,9 @@ const PaintingComposerInner: FC<PaintingComposerInnerProps> = ({
                       { value: 'upscale', label: t('paintings.mode.upscale') }
                     ]}
                   />
+                )}
+                {painting.model && !upscaleActive && (
+                  <PaintingBatchCountButton painting={painting} onConfigChange={onConfigChange} />
                 )}
                 <PaintingParamsButton
                   painting={painting}

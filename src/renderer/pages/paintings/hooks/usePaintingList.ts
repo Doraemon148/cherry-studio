@@ -49,10 +49,28 @@ export function usePaintingList({
   const { updatePainting, deletePainting, restorePainting, refresh } = usePaintings()
   const historyItemsRef = useRef<PaintingData[]>([])
   const paintingRef = useRef(painting)
+  const stickyNumImagesRef = useRef<number | undefined>(undefined)
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
   historyItemsRef.current = historyItems
   paintingRef.current = painting
+
+  const rawNumImages = painting.params?.numImages
+  if (typeof rawNumImages === 'number' && Number.isFinite(rawNumImages)) {
+    const normalized = Math.trunc(rawNumImages)
+    if (normalized === rawNumImages && normalized >= 1 && normalized <= 10) {
+      stickyNumImagesRef.current = normalized > 1 ? normalized : undefined
+    }
+  }
+
+  const withStickyNumImages = useCallback((target: PaintingData): PaintingData => {
+    const sticky = stickyNumImagesRef.current
+    if (!sticky || target.params?.numImages !== undefined) return target
+    return {
+      ...target,
+      params: { ...target.params, numImages: sticky }
+    }
+  }, [])
 
   const saveCurrent = useCallback(async () => {
     const current = paintingRef.current
@@ -79,14 +97,14 @@ export function usePaintingList({
       const current = paintingRef.current
       if (target.id === current.id) return
       if (!(await saveCurrent())) return
-      setCurrentPainting(target)
+      setCurrentPainting(withStickyNumImages(target))
     },
-    [saveCurrent, setCurrentPainting]
+    [saveCurrent, setCurrentPainting, withStickyNumImages]
   )
 
   const resetDraft = useCallback(() => {
-    setCurrentPainting(createDefaultPainting(draftDefaults))
-  }, [draftDefaults, setCurrentPainting])
+    setCurrentPainting(withStickyNumImages(createDefaultPainting(draftDefaults)))
+  }, [draftDefaults, setCurrentPainting, withStickyNumImages])
 
   const add = useCallback(async () => {
     if (savingRef.current) return
@@ -110,12 +128,12 @@ export function usePaintingList({
           : currentItems.find((item) => item.id !== deletedId)
 
       if (nextPainting) {
-        setCurrentPainting(nextPainting)
+        setCurrentPainting(withStickyNumImages(nextPainting))
         return
       }
       resetDraft()
     },
-    [resetDraft, setCurrentPainting]
+    [resetDraft, setCurrentPainting, withStickyNumImages]
   )
 
   const remove = useCallback(
